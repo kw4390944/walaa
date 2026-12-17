@@ -16,6 +16,7 @@ import {
 } from "@/lib/card-storage";
 import { CustomerCardView } from "@/components/customer-card-view";
 import type { Business, BusinessCategory, LoyaltyCardRecord } from "@/lib/types";
+import { flushPushQueue } from "@/lib/push-client";
 
 function mapRemoteBusiness(b: Record<string, unknown>): Business {
   const name = String(b.name ?? "Shop");
@@ -50,6 +51,7 @@ function mapRemoteCard(c: Record<string, unknown>): LoyaltyCardRecord {
     businessId: String(c.businessId ?? c.business_id),
     customerId: String(c.customerId ?? c.customer_id),
     qrToken: String(c.qrToken ?? c.qr_token),
+    stampCode: c.stampCode ? String(c.stampCode) : undefined,
     currentStamps: Number(c.currentStamps ?? c.current_stamps ?? 0),
     rewardsAvailable: Number(c.rewardsAvailable ?? c.rewards_available ?? 0),
     totalRewardsRedeemed: Number(c.totalRewardsRedeemed ?? c.total_rewards_redeemed ?? 0),
@@ -181,6 +183,7 @@ export default function CustomerCardPage({
             p_token: claimToken,
             p_card_qr_token: savedToken,
           });
+          if (!claimErr && claimRes?.ok) flushPushQueue();
           if (!cancelled) {
             setBanner(
               claimErr || !claimRes

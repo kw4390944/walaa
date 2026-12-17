@@ -10,6 +10,12 @@ import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import {
+  hasDeviceSubscription,
+  isPushConfigured,
+  subscribeCardToPush,
+  unsubscribeCardFromPush,
+} from "@/lib/push-client";
 import { IndustryEmblem } from "./industry-icons";
 import { LoyaltyCard } from "./loyalty-card";
 import { QrCodeSvg } from "./qr-code";
@@ -59,6 +65,16 @@ export function CustomerCardView({
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEventLike | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
+  // Real phone notifications (web push) for live cards
+  const [deviceSubscribed, setDeviceSubscribed] = useState(false);
+  const [pushNote, setPushNote] = useState<string | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const livePush = Boolean(externalCard) && isSupabaseConfigured() && isPushConfigured();
+
+  useEffect(() => {
+    if (!livePush) return;
+    void hasDeviceSubscription().then(setDeviceSubscribed);
+  }, [livePush]);
 
   useEffect(() => {
     const standalone =
@@ -143,7 +159,9 @@ export function CustomerCardView({
         fallbackPreviewCard);
 
   const isPreviewCard = ownerPreview || currentCard.id === "preview-card";
-  const notifOn = externalCard ? localNotifEnabled : currentCard.notificationsEnabled;
+  const notifOn = externalCard
+    ? localNotifEnabled && (!livePush || deviceSubscribed)
+    : currentCard.notificationsEnabled;
 
   const appOrigin =
     typeof window !== "undefined"
@@ -157,6 +175,40 @@ export function CustomerCardView({
   const handleToggleNotifications = async () => {
     if (isPreviewCard) {
       setLocalNotifEnabled((v) => !v);
+      return;
+    }
+    if (externalCard && livePush) {
+      setPushNote(null);
+      setPushBusy(true);
+      try {
+        if (notifOn) {
+          await unsubscribeCardFromPush(externalCard.qrToken);
+          setLocalNotifEnabled(false);
+          return;
+        }
+        const res = await subscribeCardToPush(externalCard.qrToken, locale);
+        if (res === "ok") {
+          setDeviceSubscribed(true);
+          setLocalNotifEnabled(true);
+          setPushNote(isRtl ? "تمام! هيوصلك إشعار مع كل ختم ولما هديتك تجهز." : "Done! You'll get a notification for every stamp and when your gift is ready.");
+        } else if (res === "needs-install") {
+          setPushNote(
+            isRtl
+              ? "على الآيفون: ضيف البطاقة للشاشة الرئيسية الأول (الخطوات تحت)، وافتحها من الأيقونة وفعّل التنبيهات من هناك."
+              : "On iPhone: add the card to your home screen first (steps below), open it from the icon and turn alerts on there.",
+          );
+        } else if (res === "denied") {
+          setPushNote(
+            isRtl
+              ? "التنبيهات مقفولة للموقع ده. افتحها من إعدادات المتصفح وجرّب تاني."
+              : "Notifications are blocked for this site. Allow them in your browser settings and try again.",
+          );
+        } else {
+          setPushNote(isRtl ? "الموبايل ده مش بيدعم التنبيهات." : "This phone doesn't support notifications.");
+        }
+      } finally {
+        setPushBusy(false);
+      }
       return;
     }
     if (externalCard && isSupabaseConfigured()) {
@@ -240,6 +292,8 @@ export function CustomerCardView({
         <button
           type="button"
           onClick={() => void handleToggleNotifications()}
+          disabled={pushBusy}
+          data-testid="alerts-toggle"
           style={{
             backgroundColor: "var(--bg-sheet)",
             color: notifOn ? "var(--ink)" : "var(--ink-muted)",
@@ -254,11 +308,22 @@ export function CustomerCardView({
           ) : (
             <>
               <BellOff className="h-4 w-4" />
-              <span>{t.card.alertsMuted}</span>
+              <span>{livePush ? (isRtl ? "فعّل التنبيهات" : "Turn on alerts") : t.card.alertsMuted}</span>
             </>
           )}
         </button>
       </div>
+
+      {pushNote && (
+        <p
+          role="status"
+          data-testid="push-note"
+          style={{ backgroundColor: "var(--bg-sheet)", color: "var(--ink-secondary)" }}
+          className="mb-4 rounded-2xl px-4 py-3 text-sm font-medium leading-relaxed shadow-xs"
+        >
+          {pushNote}
+        </p>
+      )}
 
       {/* Animated Multi-Business Wallet Switcher */}
       <AnimatePresence>
@@ -383,20 +448,51 @@ export function CustomerCardView({
           </>
         ) : (
           <>
-            <span
-              style={{ backgroundColor: "var(--tile-sky)", color: "var(--ink)" }}
-              className="flex h-12 w-12 items-center justify-center rounded-2xl"
-            >
-              <QrCode className="h-6 w-6" />
-            </span>
-            <p className="mt-3 text-base font-bold text-[var(--ink)]">
-              {isRtl ? "عشان تاخد ختم في زيارتك" : "To get a stamp on your visit"}
-            </p>
-            <p style={{ color: "var(--ink-secondary)" }} className="mt-1.5 text-sm font-medium leading-relaxed">
-              {isRtl
-                ? "امسح الكود اللي على شاشة الكاشير بكاميرا موبايلك، أو قول رقم موبايلك للكاشير."
-                : "Scan the code on the shop's counter screen with your phone camera, or tell the cashier your phone number."}
-            </p>
+            {currentCard.stampCode ? (
+              <>
+                <div className="rounded-2xl bg-white p-3 ring-1 ring-black/5" data-testid="customer-stamp-qr">
+                  <QrCodeSvg
+                    value={`walaa:card:${currentCard.stampCode}`}
+                    size={168}
+                    darkColor="#111318"
+                    lightColor="#FFFFFF"
+                    label={isRtl ? "كود الختم بتاعك" : "Your stamp code"}
+                  />
+                </div>
+                <p
+                  dir="ltr"
+                  data-testid="customer-stamp-code"
+                  className="bidi-ltr mt-3 font-mono text-2xl font-extrabold tracking-[0.2em] text-[var(--ink)]"
+                >
+                  {currentCard.stampCode.slice(0, 3)}-{currentCard.stampCode.slice(3)}
+                </p>
+                <p className="mt-3 text-base font-bold text-[var(--ink)]">
+                  {isRtl ? "عشان تاخد ختم في زيارتك" : "To get a stamp on your visit"}
+                </p>
+                <p style={{ color: "var(--ink-secondary)" }} className="mt-1.5 text-sm font-medium leading-relaxed">
+                  {isRtl
+                    ? "ورّي الكود ده للكاشير يمسحه، أو امسح أنت الكود اللي على شاشة الكاشير."
+                    : "Show this code to the cashier to scan, or scan the code on the counter screen yourself."}
+                </p>
+              </>
+            ) : (
+              <>
+                <span
+                  style={{ backgroundColor: "var(--tile-sky)", color: "var(--ink)" }}
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl"
+                >
+                  <QrCode className="h-6 w-6" />
+                </span>
+                <p className="mt-3 text-base font-bold text-[var(--ink)]">
+                  {isRtl ? "عشان تاخد ختم في زيارتك" : "To get a stamp on your visit"}
+                </p>
+                <p style={{ color: "var(--ink-secondary)" }} className="mt-1.5 text-sm font-medium leading-relaxed">
+                  {isRtl
+                    ? "امسح الكود اللي على شاشة الكاشير بكاميرا موبايلك، أو قول رقم موبايلك للكاشير."
+                    : "Scan the code on the shop's counter screen with your phone camera, or tell the cashier your phone number."}
+                </p>
+              </>
+            )}
           </>
         )}
 

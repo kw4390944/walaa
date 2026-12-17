@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
+import { flushPushQueue } from "./push-client";
 import {
   SAMPLE_ACTIVITY,
   SAMPLE_BUSINESSES,
@@ -97,6 +98,21 @@ interface AppStateContextValue {
   flushBusinessSaves: () => Promise<boolean>;
   /** Patch one card from a server answer (e.g. a customer claimed the live QR). */
   applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) => void;
+  /** Big shops (> 300 clients) only hold a page of clients; lists then search the server. */
+  cardsPaged: boolean;
+  cardsTotal: number;
+  /** Server-side totals (live shops). Null in demo mode: count from `cards`. */
+  workspaceTotals: WorkspaceTotals | null;
+  /** Live shops: card ids due for a reminder, from the server. Null in demo mode. */
+  dueCardIds: string[] | null;
+  /** Server search (name / phone / stamp code); found cards are merged into `cards`. */
+  searchCards: (query: string, offset: number) => Promise<{ ids: string[]; total: number } | null>;
+  /** Staff scanned or typed a customer's stamp code. */
+  findCardByCode: (code: string) => Promise<FindCardResult>;
+  /** Owner sent a WhatsApp reminder by hand. */
+  markWhatsappReminded: (cardId: string) => Promise<boolean>;
+  /** Count (dryRun) or delete clients who joined in the last `hours` and never got a stamp. */
+  deleteRecentCustomers: (hours: number, dryRun: boolean) => Promise<number | null>;
   updateBusiness: (businessId: string, patch: Partial<Business>) => void;
   registerBusinessDemo: (input: {
     name: string;
@@ -153,7 +169,59 @@ interface AppStateContextValue {
   addStaffDemo: (businessId: string, displayName: string, pin: string) => void;
 }
 
+export interface WorkspaceTotals {
+  clients: number;
+  visits: number;
+  returning: number;
+  giftsReady: number;
+  giftsRedeemed: number;
+}
+
+export type FindCardResult =
+  | { ok: true; cardId: string; stampedRecently: boolean }
+  | { ok: false; code: "INVALID_CODE" | "NOT_FOUND" | "OTHER_SHOP" | "NETWORK" };
+
 const AppStateContext = createContext<AppStateContextValue | null>(null);
+
+/** Map one card row from the server (walaa_card_json) to the app's records. */
+function mapServerCard(row: Record<string, unknown>, inactivityDays: number) {
+  const cid = String(row.customerId);
+  const phoneE164 = String(row.phoneE164 || "");
+  const customer: CustomerProfile = {
+    id: cid,
+    phoneE164,
+    phoneDisplay: formatPhoneLocal(phoneE164),
+    fullName: row.customerName ? String(row.customerName) : null,
+    fullNameAr: row.customerName ? String(row.customerName) : null,
+    globalPushEnabled: true,
+  };
+  const days = Number(row.daysSinceLastVisit ?? 0);
+  const notifOn = Boolean(row.notificationsEnabled ?? true);
+  const reminded = Boolean(row.remindedForThisVisit);
+  const card: LoyaltyCardRecord = {
+    id: String(row.id),
+    businessId: String(row.businessId),
+    customerId: cid,
+    qrToken: String(row.qrToken || ""),
+    stampCode: row.stampCode ? String(row.stampCode) : undefined,
+    hasPush: Boolean(row.hasPush),
+    currentStamps: Number(row.currentStamps ?? 0),
+    rewardsAvailable: Number(row.rewardsAvailable ?? 0),
+    totalRewardsRedeemed: Number(row.totalRewardsRedeemed ?? 0),
+    totalVisits: Number(row.totalVisits ?? 0),
+    lastVisitAt: String(row.lastVisitAt || new Date().toISOString()),
+    notificationsEnabled: notifOn,
+    reminderStatus: !notifOn
+      ? "muted"
+      : days >= inactivityDays
+        ? reminded
+          ? "sent"
+          : "due"
+        : "scheduled",
+    daysSinceLastVisit: days,
+  };
+  return { customer, card };
+}
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [direction, setDirection] = useState<DesignDirection>("daylight");
@@ -192,6 +260,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [hasActiveAccess, setHasActiveAccess] = useState(!isLiveSupabase);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [cardsPaged, setCardsPaged] = useState(false);
+  const [cardsTotal, setCardsTotal] = useState(0);
+  const [workspaceTotals, setWorkspaceTotals] = useState<WorkspaceTotals | null>(null);
+  const [dueCardIds, setDueCardIds] = useState<string[] | null>(null);
   const pendingPatchRef = useRef<Record<string, unknown>>({});
   const saveTimerRef = useRef<number | null>(null);
 
@@ -390,6 +462,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           minDaysBetweenReminders: Number(b.min_days_between_reminders ?? 7),
           reminderMessage: String(b.reminder_message ?? ""),
           reminderMessageAr: String(b.reminder_message_ar ?? ""),
+          reminderHour: Number(b.reminder_hour ?? 18),
           birthdayRemindersEnabled: false,
           birthdayMessage: "",
           birthdayMessageAr: "",
@@ -398,38 +471,32 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setActiveBusinessSlug(mappedBiz.slug);
 
         const rawCards = Array.isArray(data.cards) ? (data.cards as Record<string, unknown>[]) : [];
-        const mappedCustomers: CustomerProfile[] = [];
-        const mappedCards: LoyaltyCardRecord[] = [];
-        for (const row of rawCards) {
-          const cid = String(row.customerId);
-          const phoneE164 = String(row.phoneE164 || "");
-          mappedCustomers.push({
-            id: cid,
-            phoneE164,
-            phoneDisplay: formatPhoneLocal(phoneE164),
-            fullName: row.customerName ? String(row.customerName) : null,
-            fullNameAr: row.customerName ? String(row.customerName) : null,
-            globalPushEnabled: true,
-          });
-          const days = Number(row.daysSinceLastVisit ?? 0);
-          const notifOn = Boolean(row.notificationsEnabled ?? true);
-          mappedCards.push({
-            id: String(row.id),
-            businessId: String(row.businessId),
-            customerId: cid,
-            qrToken: String(row.qrToken || ""),
-            currentStamps: Number(row.currentStamps ?? 0),
-            rewardsAvailable: Number(row.rewardsAvailable ?? 0),
-            totalRewardsRedeemed: Number(row.totalRewardsRedeemed ?? 0),
-            totalVisits: Number(row.totalVisits ?? 0),
-            lastVisitAt: String(row.lastVisitAt || new Date().toISOString()),
-            notificationsEnabled: notifOn,
-            reminderStatus: !notifOn ? "muted" : days >= mappedBiz.inactivityDays ? "due" : "scheduled",
-            daysSinceLastVisit: days,
-          });
+        const rawDue = Array.isArray(data.due) ? (data.due as Record<string, unknown>[]) : [];
+        const customerById = new Map<string, CustomerProfile>();
+        const cardById = new Map<string, LoyaltyCardRecord>();
+        for (const row of [...rawCards, ...rawDue]) {
+          const { customer, card } = mapServerCard(row, mappedBiz.inactivityDays);
+          customerById.set(customer.id, customer);
+          cardById.set(card.id, card);
         }
-        setCustomers(mappedCustomers);
-        setCards(mappedCards);
+        setCustomers([...customerById.values()]);
+        // Keep the server's order (most recent first); due-only rows go last
+        setCards([...cardById.values()]);
+        setDueCardIds(rawDue.map((r) => String(r.id)));
+        setCardsPaged(Boolean(data.cardsPaged));
+        setCardsTotal(Number(data.cardsTotal ?? rawCards.length));
+        const tot = (data.totals ?? null) as Record<string, unknown> | null;
+        setWorkspaceTotals(
+          tot
+            ? {
+                clients: Number(tot.clients ?? 0),
+                visits: Number(tot.visits ?? 0),
+                returning: Number(tot.returning ?? 0),
+                giftsReady: Number(tot.giftsReady ?? 0),
+                giftsRedeemed: Number(tot.giftsRedeemed ?? 0),
+              }
+            : null,
+        );
 
         const rawLogs = Array.isArray(data.logs) ? (data.logs as Record<string, unknown>[]) : [];
         setNotificationLogs(
@@ -439,7 +506,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             customerName: String(l.customerName || ""),
             customerNameAr: String(l.customerName || ""),
             kind: (l.kind as NotificationDeliveryLog["kind"]) || "inactivity_reminder",
-            channel: "web_push",
+            channel: (l.channel as NotificationDeliveryLog["channel"]) || "web_push",
             status: (l.status as NotificationDeliveryLog["status"]) || "sent",
             preview: String(l.preview || ""),
             previewAr: String(l.preview || ""),
@@ -480,6 +547,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setCustomers([]);
       setCards([]);
       setNotificationLogs([]);
+      setCardsPaged(false);
+      setCardsTotal(0);
+      setWorkspaceTotals(null);
+      setDueCardIds(null);
     }
   }, [isLiveSupabase]);
 
@@ -493,10 +564,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    const patch = pendingPatchRef.current as Partial<Business>;
+    const { reminderHour, ...patch } = pendingPatchRef.current as Partial<Business>;
     pendingPatchRef.current = {};
     const sb = getBrowserSupabase();
-    if (!sb || !isOwnerAuthenticated || Object.keys(patch).length === 0) return true;
+    if (!sb || !isOwnerAuthenticated) return true;
+    if (reminderHour !== undefined) {
+      const { data: hourRes, error: hourErr } = await sb.rpc("owner_set_reminder_hour", { p_hour: reminderHour });
+      if (hourErr || !hourRes?.ok) {
+        reportError("ماقدرناش نحفظ ميعاد التنبيهات", "Couldn't save the reminder time");
+        return false;
+      }
+    }
+    if (Object.keys(patch).length === 0) return true;
     const { data, error } = await sb.rpc("owner_update_settings", {
       p_name: patch.name ?? null,
       p_name_ar: patch.nameAr ?? null,
@@ -949,6 +1028,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             void syncFromSupabase();
             return;
           }
+          // A stamp may have queued a "stamp added" / "gift ready" notification
+          flushPushQueue();
+          setDueCardIds((prev) => (prev ? prev.filter((id) => id !== cardId) : prev));
           // Patch just this card from the server's answer (no full re-download)
           setCards((prev) =>
             prev.map((c) =>
@@ -1113,6 +1195,106 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setStaff((prev) => [item, ...prev]);
   };
 
+  /** Merge server card rows into local state (search results, scanned cards). */
+  const mergeServerCards = useCallback(
+    (rows: Record<string, unknown>[]) => {
+      const inactivity = activeBusiness?.inactivityDays ?? 20;
+      const mapped = rows.map((r) => mapServerCard(r, inactivity));
+      if (mapped.length === 0) return [] as string[];
+      setCustomers((prev) => {
+        const byId = new Map(prev.map((c) => [c.id, c]));
+        for (const m of mapped) byId.set(m.customer.id, m.customer);
+        return [...byId.values()];
+      });
+      setCards((prev) => {
+        const incoming = new Map(mapped.map((m) => [m.card.id, m.card]));
+        const next = prev.map((c) => incoming.get(c.id) ?? c);
+        for (const m of mapped) if (!prev.some((c) => c.id === m.card.id)) next.push(m.card);
+        return next;
+      });
+      return mapped.map((m) => m.card.id);
+    },
+    [activeBusiness?.inactivityDays],
+  );
+
+  const searchCards = useCallback<AppStateContextValue["searchCards"]>(
+    async (query, offset) => {
+      const sb = getBrowserSupabase();
+      if (!sb || !isOwnerAuthenticated) return null;
+      const { data, error } = await sb.rpc("owner_search_cards", {
+        p_query: query,
+        p_offset: offset,
+        p_limit: 50,
+      });
+      if (error || !data) return null;
+      const ids = mergeServerCards(Array.isArray(data.cards) ? data.cards : []);
+      return { ids, total: Number(data.total ?? ids.length) };
+    },
+    [isOwnerAuthenticated, mergeServerCards],
+  );
+
+  const findCardByCode = useCallback<AppStateContextValue["findCardByCode"]>(
+    async (code) => {
+      const sb = getBrowserSupabase();
+      if (!sb || !isOwnerAuthenticated) {
+        // Demo mode: match the end of a sample card id
+        const clean = code.replace(/[^0-9a-z]/gi, "").toUpperCase();
+        const found = cards.find((c) => (c.stampCode ?? "").toUpperCase() === clean);
+        return found
+          ? { ok: true, cardId: found.id, stampedRecently: false }
+          : { ok: false, code: "NOT_FOUND" };
+      }
+      const { data, error } = await sb.rpc("owner_find_card_by_code", { p_code: code });
+      if (error || !data) return { ok: false, code: "NETWORK" };
+      if (!data.ok) {
+        const c = String(data.code);
+        return { ok: false, code: c === "OTHER_SHOP" || c === "INVALID_CODE" ? c : "NOT_FOUND" };
+      }
+      const [cardId] = mergeServerCards([data.card]);
+      return { ok: true, cardId, stampedRecently: Boolean(data.stampedRecently) };
+    },
+    [cards, isOwnerAuthenticated, mergeServerCards],
+  );
+
+  const markWhatsappReminded = useCallback<AppStateContextValue["markWhatsappReminded"]>(
+    async (cardId) => {
+      setDueCardIds((prev) => (prev ? prev.filter((id) => id !== cardId) : prev));
+      setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, reminderStatus: "sent" } : c)));
+      const sb = getBrowserSupabase();
+      if (!sb || !isOwnerAuthenticated || !isLiveCardId(cardId)) return true;
+      const { data, error } = await sb.rpc("owner_mark_whatsapp_reminded", { p_card_id: cardId });
+      if (error || !data?.ok) {
+        reportError("ماقدرناش نسجل التذكير", "Couldn't record the reminder");
+        void syncFromSupabase();
+        return false;
+      }
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isOwnerAuthenticated, reportError, syncFromSupabase],
+  );
+
+  const deleteRecentCustomers = useCallback<AppStateContextValue["deleteRecentCustomers"]>(
+    async (hours, dryRun) => {
+      const sb = getBrowserSupabase();
+      if (!sb || !isOwnerAuthenticated) {
+        // Demo mode has no sign-up times; nothing to clean
+        return 0;
+      }
+      const { data, error } = await sb.rpc("owner_delete_recent_customers", {
+        p_hours: hours,
+        p_dry_run: dryRun,
+      });
+      if (error || !data?.ok) {
+        reportError("ماقدرناش نكمل العملية", "Couldn't complete that");
+        return null;
+      }
+      if (!dryRun) void syncFromSupabase();
+      return Number(data.count ?? 0);
+    },
+    [isOwnerAuthenticated, reportError, syncFromSupabase],
+  );
+
   return (
     <AppStateContext.Provider
       value={{
@@ -1145,6 +1327,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         flushBusinessSaves,
         applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) =>
           setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, ...patch } : c))),
+        cardsPaged,
+        cardsTotal,
+        workspaceTotals,
+        dueCardIds,
+        searchCards,
+        findCardByCode,
+        markWhatsappReminded,
+        deleteRecentCustomers,
         updateBusiness,
         registerBusinessDemo,
         signUpOwnerPendingDemo,

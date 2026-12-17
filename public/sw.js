@@ -87,7 +87,7 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-/* Ready for Milestone 4 Web Push notifications (Reward Unlocked & Inactivity Reminders) */
+/* Web push: stamp added, gift ready, inactivity reminders */
 self.addEventListener("push", (event) => {
   if (!event.data) return;
   let payload = { title: "ولاء — Walaa", body: "", url: "/" };
@@ -101,6 +101,7 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icons/walaa-icon-192.png",
       badge: "/icons/walaa-icon-192.png",
+      tag: payload.tag || undefined,
       data: { url: payload.url || "/" },
     }),
   );

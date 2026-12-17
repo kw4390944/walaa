@@ -1,6 +1,5 @@
 -- ==============================================================================
 -- Walaa (ولاء) — Owner Access Control, WhatsApp Activation & Super-Admin Ledger
--- Mirrors Bulletproof Ankle's exact battle-tested auth & access_expires_at model.
 -- Run AFTER 0001_initial_schema.sql in the dedicated "Walaa" Supabase project.
 -- ==============================================================================
 

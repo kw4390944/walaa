@@ -29,6 +29,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     clearActionError,
   } = useAppState();
 
+  // The owner's home-screen icon opens the dashboard, not the customer start page
+  useEffect(() => {
+    const links = document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]');
+    const previous = Array.from(links, (l) => l.getAttribute("href"));
+    links.forEach((l) => l.setAttribute("href", "/dashboard.webmanifest"));
+    const title = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+    const prevTitle = title?.getAttribute("content") ?? null;
+    title?.setAttribute("content", "ولاء المحل");
+    return () => {
+      links.forEach((l, i) => l.setAttribute("href", previous[i] ?? "/manifest.webmanifest"));
+      if (title && prevTitle !== null) title.setAttribute("content", prevTitle);
+    };
+  }, []);
+
   useEffect(() => {
     if (!actionError) return;
     const timer = window.setTimeout(clearActionError, 6000);

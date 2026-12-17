@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Gift, QrCode, RefreshCw, Search, UserPlus } from "lucide-react";
+import { Gift, QrCode, RefreshCw, ScanLine, Search, UserPlus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
@@ -11,6 +11,7 @@ import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
 import { IndustryEmblem, IndustryStampSeal } from "./industry-icons";
 import { QrCodeSvg } from "./qr-code";
+import { CustomerScanner } from "./customer-scanner";
 import { generateOpaqueQrToken } from "@/lib/domain";
 import type { Business } from "@/lib/types";
 
@@ -47,6 +48,11 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
   const [recentlyStampedCardId, setRecentlyStampedCardId] = useState<string | null>(null);
   const [cooldownPrompt, setCooldownPrompt] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  // Big shops: search the server instead of the loaded page of clients
+  const [remoteMatchIds, setRemoteMatchIds] = useState<string[] | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -178,7 +184,30 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
     [state.cards, business.id],
   );
 
+  const searchCards = state.searchCards;
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!state.cardsPaged || !q) {
+      setRemoteMatchIds(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchCards(q, 0).then((res) => {
+        if (!cancelled && res) setRemoteMatchIds(res.ids);
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, state.cardsPaged, searchCards]);
+
   const matchingCards = useMemo(() => {
+    if (remoteMatchIds) {
+      const byId = new Map(businessCards.map((c) => [c.id, c]));
+      return remoteMatchIds.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
+    }
     const q = searchQuery
       .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
       .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
@@ -189,13 +218,14 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
       const cust = state.customers.find((c) => c.id === card.customerId);
       if (!cust) return false;
       return (
+        (card.stampCode ?? "").toLowerCase() === q.replace(/-/g, "") ||
         cust.phoneE164.includes(q) ||
         cust.phoneDisplay.replace(/\s+/g, "").includes(q) ||
         (cust.fullName?.toLowerCase().includes(q) ?? false) ||
         (cust.fullNameAr?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [businessCards, searchQuery, state.customers]);
+  }, [businessCards, searchQuery, state.customers, remoteMatchIds]);
 
   const selectedCard =
     businessCards.find((c) => c.id === selectedCardId) ?? businessCards[0] ?? null;
@@ -218,6 +248,44 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
       setRecentlyStampedCardId(selectedCard.id);
       showToast(res.rewardUnlocked ? t.staff.rewardUnlockedToast : t.staff.stampAdded);
     }
+  };
+
+  const handleScannedCode = async (code: string) => {
+    setScanBusy(true);
+    setScanError(null);
+    try {
+      const res = await state.findCardByCode(code);
+      if (!res.ok) {
+        setScanError(
+          res.code === "OTHER_SHOP"
+            ? isRtl
+              ? "الكارت ده تبع محل تاني"
+              : "This card belongs to another shop"
+            : res.code === "NETWORK"
+              ? isRtl
+                ? "مشكلة في الاتصال، جرّب تاني"
+                : "Connection problem, try again"
+              : isRtl
+                ? "مفيش كارت بالكود ده"
+                : "No card with this code",
+        );
+        return;
+      }
+      setScannerOpen(false);
+      setSearchQuery("");
+      setCounterMode("phone");
+      setSelectedCardId(res.cardId);
+      // Already stamped within the cooldown: warn, staff can still confirm +1
+      setRecentlyStampedCardId(res.stampedRecently ? res.cardId : null);
+      setCooldownPrompt(res.stampedRecently);
+    } finally {
+      setScanBusy(false);
+    }
+  };
+
+  const openScanner = () => {
+    setScanError(null);
+    setScannerOpen(true);
   };
 
   const handleRedeem = () => {
@@ -397,6 +465,16 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                   </button>
                   <button
                     type="button"
+                    onClick={openScanner}
+                    data-testid="open-scanner"
+                    style={{ backgroundColor: "var(--bg-sheet)" }}
+                    className="flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-bold text-[var(--ink)] shadow-xs"
+                  >
+                    <ScanLine className="h-4 w-4" />
+                    <span>{isRtl ? "امسح كارت العميل" : "Scan customer"}</span>
+                  </button>
+                  <button
+                    type="button"
                     aria-label="Refresh QR"
                     disabled={tokenLoading}
                     onClick={() => void mintLiveToken()}
@@ -535,15 +613,27 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
               className="mt-6 grid gap-6 lg:grid-cols-12 lg:items-start"
             >
               <div className="lg:col-span-6">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--ink-muted)]" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t.staff.searchPlaceholder}
-                    className="field-input h-14 w-full pe-4 ps-12 text-base font-medium"
-                  />
+                <div className="flex gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute start-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--ink-muted)]" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={t.staff.searchPlaceholder}
+                      className="field-input h-14 w-full pe-4 ps-12 text-base font-medium"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openScanner}
+                    aria-label={isRtl ? "امسح كارت العميل" : "Scan customer"}
+                    title={isRtl ? "امسح كارت العميل" : "Scan customer"}
+                    data-testid="open-scanner-phone"
+                    className="btn-primary h-14 w-14 shrink-0"
+                  >
+                    <ScanLine className="h-5 w-5" />
+                  </button>
                 </div>
 
                 <div className="mt-4 space-y-1.5">
@@ -762,6 +852,17 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
           )}
         </AnimatePresence>
       </motion.div>
+
+      <AnimatePresence>
+        {scannerOpen && (
+          <CustomerScanner
+            busy={scanBusy}
+            error={scanError}
+            onClose={() => setScannerOpen(false)}
+            onCode={(code) => void handleScannedCode(code)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

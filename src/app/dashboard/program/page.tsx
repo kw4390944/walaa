@@ -8,6 +8,7 @@ import { useAppState } from "@/lib/design-context";
 import { LoyaltyCard } from "@/components/loyalty-card";
 import { QrCodeSvg } from "@/components/qr-code";
 import { NumberField } from "@/components/number-field";
+import { OwnerAccount } from "@/components/owner-account";
 
 export default function ProgramSettingsPage() {
   const { activeBusiness, updateBusiness, flushBusinessSaves, direction, locale } = useAppState();
@@ -196,6 +197,8 @@ export default function ProgramSettingsPage() {
           </div>
         </div>
       </div>
+
+      <OwnerAccount />
     </div>
   );
 }

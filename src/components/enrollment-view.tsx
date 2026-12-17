@@ -80,6 +80,12 @@ export function EnrollmentView({
           if (!data.ok) {
             if (data.code === "EXISTING_NEEDS_RECOVERY") {
               setRecoveryNotice(true);
+            } else if (data.code === "RATE_LIMITED") {
+              setErrorMsg(
+                locale === "ar"
+                  ? "في تسجيلات كتير دلوقتي — جرّب كمان شوية، أو امسح الكود اللي على شاشة الكاشير."
+                  : "Too many sign-ups right now — try again in a few minutes, or scan the code on the counter screen.",
+              );
             } else {
               setErrorMsg(t.join.invalidPhone);
             }

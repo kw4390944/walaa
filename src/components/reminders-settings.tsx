@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 import { renderReminderTemplate } from "@/lib/domain";
 import { IndustryEmblem } from "./industry-icons";
 import { NumberField } from "./number-field";
+import { WhatsAppReminderButton } from "./whatsapp-reminder-button";
 import type { Business } from "@/lib/types";
 
 interface RemindersSettingsProps {
@@ -29,6 +30,26 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
     () => state.notificationLogs.filter((l) => l.businessId === business.id),
     [state.notificationLogs, business.id],
   );
+
+  // Clients away longer than the inactivity window who haven't been reminded yet
+  const dueRows = useMemo(() => {
+    const businessCards = state.cards.filter((c) => c.businessId === business.id);
+    const list = state.dueCardIds
+      ? state.dueCardIds
+          .map((id) => businessCards.find((c) => c.id === id))
+          .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      : businessCards
+          .filter((c) => c.reminderStatus === "due")
+          .sort((a, b) => b.daysSinceLastVisit - a.daysSinceLastVisit);
+    return list
+      .map((card) => ({ card, customer: state.customers.find((u) => u.id === card.customerId) }))
+      .filter((r): r is { card: typeof r.card; customer: NonNullable<typeof r.customer> } => Boolean(r.customer));
+  }, [state.cards, state.customers, state.dueCardIds, business.id]);
+
+  const hourLabel = (h: number) => {
+    const d = new Date(Date.UTC(2026, 0, 1, h, 0));
+    return d.toLocaleTimeString(isRtl ? "ar-EG" : "en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  };
 
   const previewBody = isRtl
     ? renderReminderTemplate(business.reminderMessageAr, business.nameAr)
@@ -102,6 +123,30 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
               onCommit={(n) => state.updateBusiness(business.id, { inactivityDays: n })}
               className="field-input tnum h-13 w-full max-w-[200px] px-4 text-base font-bold"
             />
+          </div>
+
+          {/* Send time for automatic reminders (Cairo time) */}
+          <div>
+            <label htmlFor={`hour-${business.id}`} className="mb-2 block text-sm font-bold text-[var(--ink)]">
+              {isRtl ? "ميعاد إرسال التنبيهات التلقائية" : "Send automatic reminders at"}
+            </label>
+            <select
+              id={`hour-${business.id}`}
+              value={business.reminderHour ?? 18}
+              onChange={(e) => state.updateBusiness(business.id, { reminderHour: Number(e.target.value) })}
+              className="field-input h-13 w-full px-4 text-base font-medium"
+            >
+              {Array.from({ length: 15 }, (_, i) => i + 9).map((h) => (
+                <option key={h} value={h}>
+                  {hourLabel(h)}
+                </option>
+              ))}
+            </select>
+            <p style={{ color: "var(--ink-muted)" }} className="mt-1.5 text-xs font-medium">
+              {isRtl
+                ? "بتوصل كإشعار للعملاء اللي فعّلوا التنبيهات. الباقيين تقدر تفكّرهم على واتساب من القايمة."
+                : "Sent as a phone notification to clients who turned alerts on. Remind the rest on WhatsApp from the list."}
+            </p>
           </div>
 
           {/* Single Clean Reminder Message Field (Matches Active Language) */}
@@ -198,6 +243,43 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
             </div>
           </div>
 
+          <div data-testid="due-list">
+            <h2 className="mb-1 flex items-center gap-2 text-lg font-bold text-[var(--ink)]">
+              <MessageCircle className="h-5 w-5" />
+              <span>{isRtl ? "عملاء محتاجين تذكير" : "Clients to remind"}</span>
+              <span className="tnum text-sm text-[var(--ink-muted)]">({dueRows.length})</span>
+            </h2>
+            <p style={{ color: "var(--ink-muted)" }} className="mb-3 text-xs font-medium">
+              {isRtl
+                ? `غابوا أكتر من ${business.inactivityDays} يوم. اضغط «ذكّره» يفتح واتساب برسالتك ورابط بطاقته.`
+                : `Away for more than ${business.inactivityDays} days. “Remind” opens WhatsApp with your message and their card link.`}
+            </p>
+            <div className="divide-y divide-[var(--border)]">
+              {dueRows.length === 0 ? (
+                <p style={{ color: "var(--ink-muted)" }} className="py-6 text-center text-sm font-medium">
+                  {isRtl ? "مفيش حد محتاج تذكير دلوقتي" : "Nobody needs a reminder right now"}
+                </p>
+              ) : (
+                dueRows.map(({ card, customer }) => {
+                  const name = isRtl
+                    ? (customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay)
+                    : (customer.fullName ?? customer.phoneDisplay);
+                  return (
+                    <div key={card.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-bold text-[var(--ink)]">{name}</p>
+                        <p style={{ color: "var(--ink-muted)" }} className="text-xs font-medium">
+                          {t.dashboard.daysAgo.replace("{n}", String(card.daysSinceLastVisit))}
+                        </p>
+                      </div>
+                      <WhatsAppReminderButton business={business} card={card} customer={customer} />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
           <div>
             <h2 className="mb-3 text-lg font-bold text-[var(--ink)]">{t.reminders.deliveryLog}</h2>
             <div className="divide-y divide-[var(--border)]">
@@ -232,6 +314,7 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
                       }}
                       className="shrink-0 rounded-full px-3 py-1 text-xs font-bold"
                     >
+                      {log.channel === "whatsapp" ? (isRtl ? "واتساب · " : "WhatsApp · ") : ""}
                       {isRtl
                         ? log.status === "sent"
                           ? "تم الإرسال"
@@ -239,7 +322,9 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
                             ? "منتهي"
                             : log.status === "skipped"
                               ? "مكتوم"
-                              : "فشل"
+                              : log.status === "queued" || log.status === "sending"
+                                ? "في الطريق"
+                                : "فشل"
                         : log.status}
                     </span>
                   </div>

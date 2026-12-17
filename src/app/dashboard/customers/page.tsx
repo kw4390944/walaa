@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { MessageCircle, Plus, Search, Trash2, UserPlus, X } from "lucide-react";
+import { Eraser, MessageCircle, Plus, Search, Trash2, UserPlus, X } from "lucide-react";
 import { cardPath } from "@/lib/card-storage";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
@@ -16,6 +16,9 @@ export default function CustomersPage() {
     locale,
     addCustomerManuallyDemo,
     deleteCustomerCardDemo,
+    cardsPaged,
+    cardsTotal,
+    searchCards,
   } = useAppState();
   const reduced = useReducedMotion();
   const isRtl = locale === "ar";
@@ -35,7 +38,54 @@ export default function CustomersPage() {
   const [addError, setAddError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  // Big shops: the list comes from the server, 50 at a time
+  const [remoteIds, setRemoteIds] = useState<string[] | null>(null);
+  const [remoteTotal, setRemoteTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    if (!cardsPaged) {
+      setRemoteIds(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchCards(query.trim(), 0).then((res) => {
+        if (cancelled || !res) return;
+        setRemoteIds(res.ids);
+        setRemoteTotal(res.total);
+      });
+    }, query.trim() ? 300 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cardsPaged, query, refreshKey, searchCards]);
+
+  const loadMore = async () => {
+    if (!remoteIds) return;
+    setLoadingMore(true);
+    try {
+      const res = await searchCards(query.trim(), remoteIds.length);
+      if (res) {
+        setRemoteIds((prev) => [...(prev ?? []), ...res.ids.filter((id) => !(prev ?? []).includes(id))]);
+        setRemoteTotal(res.total);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   const rows = useMemo(() => {
+    if (cardsPaged && remoteIds) {
+      const byId = new Map(cards.map((c) => [c.id, c]));
+      return remoteIds
+        .map((id) => byId.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map((card) => ({ card, customer: customers.find((u) => u.id === card.customerId)! }))
+        .filter((row) => Boolean(row.customer));
+    }
     const q = query
       .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
       .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
@@ -56,7 +106,7 @@ export default function CustomersPage() {
           row.customer.phoneDisplay.replace(/\s+/g, "").includes(q.replace(/\s+/g, ""))
         );
       });
-  }, [cards, customers, activeBusiness.id, query]);
+  }, [cards, customers, activeBusiness.id, query, cardsPaged, remoteIds]);
 
   const cardWhatsAppLink = (phoneE164: string, name: string, token: string) => {
     const origin = typeof window !== "undefined" ? window.location.origin : "https://walaa-tau.vercel.app";
@@ -91,6 +141,10 @@ export default function CustomersPage() {
     setNewName("");
     setGrantFirstStamp(true);
     setShowAddForm(false);
+    if (cardsPaged) {
+      // Let the server confirm the new client, then show it at the top
+      window.setTimeout(() => setRefreshKey((k) => k + 1), 800);
+    }
   };
 
   return (
@@ -362,6 +416,158 @@ export default function CustomersPage() {
           })
         )}
       </div>
+
+      {cardsPaged && remoteIds && (
+        <div className="flex flex-col items-center gap-3 pt-2">
+          <p style={{ color: "var(--ink-muted)" }} className="tnum text-xs font-bold" data-testid="paged-count">
+            {isRtl
+              ? `معروض ${rows.length} من ${remoteTotal}${query.trim() ? "" : ` (إجمالي ${cardsTotal} عميل)`}`
+              : `Showing ${rows.length} of ${remoteTotal}${query.trim() ? "" : ` (${cardsTotal} clients in total)`}`}
+          </p>
+          {rows.length < remoteTotal && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+              className="btn-secondary h-11 px-6 text-sm disabled:opacity-50"
+            >
+              {loadingMore ? (isRtl ? "جاري التحميل…" : "Loading…") : isRtl ? "عرض المزيد" : "Load more"}
+            </button>
+          )}
+        </div>
+      )}
+
+      <CleanupRecentSignups />
     </div>
+  );
+}
+
+/** Undo a flood of fake sign-ups: clients who joined recently and never got a stamp. */
+function CleanupRecentSignups() {
+  const { locale, deleteRecentCustomers } = useAppState();
+  const isRtl = locale === "ar";
+  const [open, setOpen] = useState(false);
+  const [hours, setHours] = useState(24);
+  const [count, setCount] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<number | null>(null);
+
+  const check = async (h: number) => {
+    setBusy(true);
+    setDone(null);
+    try {
+      setCount(await deleteRecentCustomers(h, true));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      const n = await deleteRecentCustomers(hours, false);
+      if (n !== null) {
+        setDone(n);
+        setCount(null);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <div className="pt-4 text-center">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            void check(hours);
+          }}
+          style={{ color: "var(--ink-muted)" }}
+          className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold hover:text-[var(--ink)]"
+          data-testid="open-cleanup"
+        >
+          <Eraser className="h-3.5 w-3.5" />
+          <span>{isRtl ? "حذف تسجيلات وهمية حديثة" : "Remove recent fake sign-ups"}</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <section
+      style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }}
+      className="space-y-3 p-5"
+      data-testid="cleanup-panel"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-[var(--ink)]">
+            {isRtl ? "حذف تسجيلات وهمية" : "Remove fake sign-ups"}
+          </h2>
+          <p style={{ color: "var(--ink-secondary)" }} className="mt-1 text-xs font-medium leading-relaxed">
+            {isRtl
+              ? "بيحذف بس العملاء اللي سجلوا في الفترة دي ومخدوش ولا ختم. العملاء الحقيقيين اللي عندهم أختام مش هيتأثروا."
+              : "Only removes clients who signed up in this period and never got a stamp. Real clients with stamps are not touched."}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          aria-label={isRtl ? "إغلاق" : "Close"}
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--bg-sheet)]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {[1, 6, 24, 72].map((h) => (
+          <button
+            key={h}
+            type="button"
+            onClick={() => {
+              setHours(h);
+              void check(h);
+            }}
+            style={{
+              backgroundColor: hours === h ? "var(--bg-dock)" : "var(--bg-sheet)",
+              color: hours === h ? "#FFFFFF" : "var(--ink)",
+            }}
+            className="h-9 cursor-pointer rounded-full px-4 text-xs font-bold"
+          >
+            {isRtl
+              ? h === 1 ? "آخر ساعة" : h === 24 ? "آخر يوم" : h === 72 ? "آخر ٣ أيام" : `آخر ${h} ساعات`
+              : h === 1 ? "Last hour" : h === 24 ? "Last day" : h === 72 ? "Last 3 days" : `Last ${h} hours`}
+          </button>
+        ))}
+      </div>
+
+      {done !== null ? (
+        <p role="status" style={{ color: "var(--positive)" }} className="text-sm font-bold">
+          {isRtl ? `تم حذف ${done} عميل ✓` : `Removed ${done} clients ✓`}
+        </p>
+      ) : count === null ? (
+        <p style={{ color: "var(--ink-muted)" }} className="text-sm font-medium">
+          {busy ? (isRtl ? "جاري العد…" : "Counting…") : ""}
+        </p>
+      ) : count === 0 ? (
+        <p style={{ color: "var(--ink-muted)" }} className="text-sm font-medium" data-testid="cleanup-count">
+          {isRtl ? "مفيش تسجيلات بدون أختام في الفترة دي" : "No sign-ups without stamps in this period"}
+        </p>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void remove()}
+          style={{ backgroundColor: "var(--danger)", color: "#FFFFFF" }}
+          className="h-11 cursor-pointer rounded-full px-5 text-sm font-bold disabled:opacity-50"
+          data-testid="cleanup-delete"
+        >
+          {isRtl ? `حذف ${count} عميل` : `Delete ${count} clients`}
+        </button>
+      )}
+    </section>
   );
 }

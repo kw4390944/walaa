@@ -33,6 +33,8 @@ export interface Business {
   birthdayRemindersEnabled: boolean;
   birthdayMessage: string;
   birthdayMessageAr: string;
+  /** Hour of the day (Cairo, 0-23) when automatic reminders go out */
+  reminderHour?: number;
   /** Prepared for future v2 geofencing / Wallet pass locations — not active in MVP */
   latitude?: number | null;
   longitude?: number | null;
@@ -78,6 +80,10 @@ export interface LoyaltyCardRecord {
   notificationsEnabled: boolean;
   reminderStatus: "scheduled" | "due" | "sent" | "muted";
   daysSinceLastVisit: number;
+  /** Short code the staff can scan or type (live shops) */
+  stampCode?: string;
+  /** Customer allowed notifications on at least one device */
+  hasPush?: boolean;
 }
 
 export interface ActivityTransaction {
@@ -103,9 +109,9 @@ export interface NotificationDeliveryLog {
   businessId: string;
   customerName: string;
   customerNameAr: string;
-  kind: "inactivity_reminder" | "reward_unlocked" | "birthday";
-  channel: "web_push";
-  status: "sent" | "expired" | "failed" | "skipped";
+  kind: "inactivity_reminder" | "reward_unlocked" | "birthday" | "stamp_added";
+  channel: "web_push" | "whatsapp";
+  status: "sent" | "expired" | "failed" | "skipped" | "queued" | "sending";
   preview: string;
   previewAr: string;
   sentAtLabel: string;

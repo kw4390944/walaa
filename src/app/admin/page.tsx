@@ -57,6 +57,8 @@ export default function AdminControlRoomPage() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>("instapay");
   const [payAmount, setPayAmount] = useState<string>("350");
   const [toast, setToast] = useState<string | null>(null);
+  const [tempPassword, setTempPassword] = useState<{ ownerId: string; value: string } | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
 
   // Built-in Admin Login form (empty by default, never pre-fills admin email)
   const [adminEmail, setAdminEmail] = useState("");
@@ -139,6 +141,32 @@ export default function AdminControlRoomPage() {
     }
     await loadRoster();
     showToast(isRtl ? `تم التفعيل لمدة +${days} يوم ✓` : `Granted +${days} days ✓`);
+  };
+
+  // Forgot password: owner asks on WhatsApp, admin sets a temporary one and sends it back
+  const handleTempPassword = async (ownerId: string) => {
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+    const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+    const bytes = new Uint8Array(10);
+    crypto.getRandomValues(bytes);
+    const value = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+    setPwBusy(true);
+    try {
+      const { data, error } = await sb.rpc("admin_set_owner_password", {
+        p_owner_id: ownerId,
+        p_password: value,
+      });
+      const res = data as { ok?: boolean; code?: string } | null;
+      if (error || !res?.ok) {
+        showToast(error?.message || res?.code || (isRtl ? "لم يتم التغيير" : "Not changed"));
+        return;
+      }
+      setTempPassword({ ownerId, value });
+      showToast(isRtl ? "تم تعيين كلمة مرور مؤقتة ✓" : "Temporary password set ✓");
+    } finally {
+      setPwBusy(false);
+    }
   };
 
   const handleRevoke = async (ownerId: string) => {
@@ -558,6 +586,48 @@ export default function AdminControlRoomPage() {
                     className="tnum h-11 w-full rounded-xl border border-white/12 bg-black/40 px-3 text-sm text-white"
                   />
                 </div>
+              </div>
+
+              <div className="mt-5 border-t border-white/10 pt-5">
+                <p className="mb-2.5 text-xs font-bold text-white/55">
+                  {isRtl ? "نسي كلمة المرور؟" : "Forgot password?"}
+                </p>
+                {tempPassword?.ownerId === selectedEntry.ownerId ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-black/30 px-4 py-3">
+                      <span className="text-xs text-white/55">{isRtl ? "كلمة المرور المؤقتة" : "Temporary password"}</span>
+                      <span dir="ltr" data-testid="temp-password" className="bidi-ltr font-mono text-base font-bold tracking-wider text-white">
+                        {tempPassword.value}
+                      </span>
+                    </div>
+                    {selectedEntry.phoneWa && (
+                      <a
+                        href={waLink(
+                          selectedEntry.phoneWa,
+                          isRtl
+                            ? `أهلاً ${selectedEntry.ownerName}، دي كلمة مرور مؤقتة لحسابك في ولاء:\n${tempPassword.value}\nادخل بيها وغيّرها من صفحة "البرنامج" ← "تغيير كلمة المرور".`
+                            : `Hi ${selectedEntry.ownerName}, here is a temporary password for your Walaa account:\n${tempPassword.value}\nSign in with it, then change it under "Card" → "Change password".`,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#25D366]/40 bg-[#25D366]/15 text-sm font-bold text-[#9BF0BC]"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        <span>{isRtl ? "إرسالها على واتساب" : "Send it on WhatsApp"}</span>
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pwBusy}
+                    data-testid="make-temp-password"
+                    onClick={() => void handleTempPassword(selectedEntry.ownerId)}
+                    className="h-11 w-full cursor-pointer rounded-xl border border-white/15 bg-white/6 px-3 text-sm font-bold text-white/85 hover:bg-white/12 disabled:opacity-50"
+                  >
+                    {isRtl ? "عمل كلمة مرور مؤقتة" : "Make a temporary password"}
+                  </button>
+                )}
               </div>
 
               {selectedEntry.phoneWa && (

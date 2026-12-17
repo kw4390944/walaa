@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { isRunningStandalone } from "@/lib/use-install";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, CheckCircle2, Clock, KeyRound, MessageCircle, RefreshCw } from "lucide-react";
@@ -45,6 +46,8 @@ export default function OwnerLoginPage() {
   const [category, setCategory] = useState<BusinessCategory>("barbershop");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inInstalledApp, setInInstalledApp] = useState(false);
+  useEffect(() => setInInstalledApp(isRunningStandalone()), []);
   const [gated, setGated] = useState<GatedState | null>(null);
   const [codeInput, setCodeInput] = useState("");
   const [codeStatus, setCodeStatus] = useState<string | null>(null);
@@ -424,6 +427,17 @@ export default function OwnerLoginPage() {
               transition={springs.snappy}
               className="mt-6 space-y-4"
             >
+              {inInstalledApp && (
+                <p
+                  data-testid="installed-app-note"
+                  style={{ backgroundColor: "var(--tile-sky)", color: "var(--ink)" }}
+                  className="rounded-2xl px-4 py-3 text-xs font-bold leading-relaxed"
+                >
+                  {isRtl
+                    ? "أول مرة تفتح التطبيق من الشاشة الرئيسية: سجّل دخول مرة واحدة وهتفضل مسجّل على طول."
+                    : "First time opening the app from your home screen: sign in once and you'll stay signed in."}
+                </p>
+              )}
               <div>
                 <label htmlFor="li-email" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">
                   {isRtl ? "البريد الإلكتروني" : "Email"}
@@ -450,6 +464,20 @@ export default function OwnerLoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   className="field-input h-13 w-full px-4 text-base font-medium"
                 />
+                <a
+                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                    isRtl
+                      ? `أهلاً، نسيت كلمة المرور بتاعة حسابي في ولاء.\nالبريد: ${email.trim() || "—"}`
+                      : `Hi, I forgot my Walaa password.\nEmail: ${email.trim() || "—"}`,
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="forgot-password"
+                  style={{ color: "var(--ink-secondary)" }}
+                  className="mt-2 inline-block text-xs font-bold underline-offset-2 hover:underline"
+                >
+                  {isRtl ? "نسيت كلمة المرور؟ كلمنا على واتساب" : "Forgot password? Message us on WhatsApp"}
+                </a>
               </div>
 
               {error && (

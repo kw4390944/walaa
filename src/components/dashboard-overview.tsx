@@ -7,6 +7,7 @@ import { Printer, QrCode, Sparkles, X } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
+import { WhatsAppReminderButton } from "@/components/whatsapp-reminder-button";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { IndustryEmblem } from "./industry-icons";
 import {
@@ -152,19 +153,26 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
     [state.cards, business.id],
   );
 
-  const totalCustomers = businessCards.length;
-  const totalVisits = businessCards.reduce((sum, c) => sum + c.totalVisits, 0);
-  const rewardsReady = businessCards.reduce((sum, c) => sum + c.rewardsAvailable, 0);
+  // Live shops count on the server (big shops only hold a page of clients)
+  const totals = state.workspaceTotals;
+  const totalCustomers = totals ? totals.clients : businessCards.length;
+  const totalVisits = totals ? totals.visits : businessCards.reduce((sum, c) => sum + c.totalVisits, 0);
+  const rewardsReady = totals ? totals.giftsReady : businessCards.reduce((sum, c) => sum + c.rewardsAvailable, 0);
 
-  const dueCustomers = useMemo(
-    () =>
-      businessCards
-        .filter((c) => c.daysSinceLastVisit >= business.inactivityDays)
-        .sort((a, b) => b.daysSinceLastVisit - a.daysSinceLastVisit),
-    [businessCards, business.inactivityDays],
-  );
+  const dueCustomers = useMemo(() => {
+    if (state.dueCardIds) {
+      const byId = new Map(businessCards.map((c) => [c.id, c]));
+      return state.dueCardIds
+        .map((id) => byId.get(id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .slice(0, 8);
+    }
+    return businessCards
+      .filter((c) => c.daysSinceLastVisit >= business.inactivityDays)
+      .sort((a, b) => b.daysSinceLastVisit - a.daysSinceLastVisit);
+  }, [businessCards, business.inactivityDays, state.dueCardIds]);
 
-  const returningCustomers = businessCards.filter((c) => c.totalVisits >= 2).length;
+  const returningCustomers = totals ? totals.returning : businessCards.filter((c) => c.totalVisits >= 2).length;
   const liveReturningPct =
     totalCustomers > 0 ? Math.round((returningCustomers / totalCustomers) * 100) : 0;
 
@@ -725,15 +733,19 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
                           ? `${cardItem.currentStamps} من ${business.stampsRequired}`
                           : `${cardItem.currentStamps} / ${business.stampsRequired}`}
                       </span>
-                      <span
-                        style={{
-                          backgroundColor: statusColors.bg,
-                          color: statusColors.fg,
-                        }}
-                        className="rounded-full px-3 py-1 text-xs font-bold"
-                      >
-                        {statusLabel}
-                      </span>
+                      {cardItem.reminderStatus === "due" ? (
+                        <WhatsAppReminderButton business={business} card={cardItem} customer={cust} compact />
+                      ) : (
+                        <span
+                          style={{
+                            backgroundColor: statusColors.bg,
+                            color: statusColors.fg,
+                          }}
+                          className="rounded-full px-3 py-1 text-xs font-bold"
+                        >
+                          {statusLabel}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
