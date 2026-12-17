@@ -1,0 +1,199 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { ArrowUpRight, Check, Copy, Printer } from "lucide-react";
+import { getCopy } from "@/lib/i18n";
+import { useAppState } from "@/lib/design-context";
+import { LoyaltyCard } from "@/components/loyalty-card";
+import { QrCodeSvg } from "@/components/qr-code";
+
+export default function ProgramSettingsPage() {
+  const { activeBusiness, updateBusiness, direction, locale } = useAppState();
+  const isRtl = locale === "ar";
+  const t = getCopy(locale);
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const appOrigin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : process.env.NEXT_PUBLIC_APP_URL || "https://walaa-tau.vercel.app";
+  const joinUrl = `${appOrigin}/join/${activeBusiness.slug}`;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold text-[var(--ink)]">{t.dashboard.program}</h1>
+      </div>
+
+      <div className="grid gap-8 xl:grid-cols-12 xl:items-start">
+        {/* Left: Shop Identity & Loyalty Rule Customization */}
+        <div className="min-w-0 space-y-5 xl:col-span-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="shop-name" className="mb-2 block text-sm font-bold text-[var(--ink)]">
+                {isRtl ? "اسم المحل" : "Shop name"}
+              </label>
+              <input
+                id="shop-name"
+                type="text"
+                maxLength={50}
+                value={isRtl ? activeBusiness.nameAr : activeBusiness.name}
+                onChange={(e) =>
+                  updateBusiness(
+                    activeBusiness.id,
+                    isRtl ? { nameAr: e.target.value } : { name: e.target.value },
+                  )
+                }
+                className="field-input h-13 w-full px-4 text-base font-medium"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="shop-hood" className="mb-2 block text-sm font-bold text-[var(--ink)]">
+                {isRtl ? "المنطقة / الفرع" : "Neighborhood"}
+              </label>
+              <input
+                id="shop-hood"
+                type="text"
+                maxLength={50}
+                value={isRtl ? activeBusiness.neighborhoodAr : activeBusiness.neighborhood}
+                onChange={(e) =>
+                  updateBusiness(
+                    activeBusiness.id,
+                    isRtl ? { neighborhoodAr: e.target.value } : { neighborhood: e.target.value },
+                  )
+                }
+                className="field-input h-13 w-full px-4 text-base font-medium"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="stamps-req" className="mb-2 block text-sm font-bold text-[var(--ink)]">
+                {t.dashboard.stampsToReward}
+              </label>
+              <input
+                id="stamps-req"
+                type="number"
+                min={2}
+                max={12}
+                value={activeBusiness.stampsRequired}
+                onChange={(e) =>
+                  updateBusiness(activeBusiness.id, {
+                    stampsRequired: Math.min(12, Math.max(2, Number(e.target.value) || 5)),
+                  })
+                }
+                className="field-input tnum h-13 w-full px-4 text-base font-bold"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="reward-title" className="mb-2 block text-sm font-bold text-[var(--ink)]">
+                {t.dashboard.rewardTitleLabel}
+              </label>
+              <input
+                id="reward-title"
+                type="text"
+                maxLength={50}
+                value={isRtl ? activeBusiness.rewardTitleAr : activeBusiness.rewardTitle}
+                onChange={(e) =>
+                  updateBusiness(
+                    activeBusiness.id,
+                    isRtl ? { rewardTitleAr: e.target.value } : { rewardTitle: e.target.value },
+                  )
+                }
+                className="field-input h-13 w-full px-4 text-base font-medium"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSaved(true);
+              setTimeout(() => setSaved(false), 1800);
+            }}
+            className="btn-primary h-12 px-8 text-base"
+          >
+            {saved && <Check className="h-4 w-4" />}
+            <span>{saved ? t.dashboard.saved : t.dashboard.saveChanges}</span>
+          </button>
+
+          {/* Shop Join QR Card */}
+          <div
+            style={{
+              backgroundColor: "var(--tile-sky)",
+              borderRadius: "var(--radius-tile)",
+            }}
+            className="flex items-center justify-between gap-4 p-5"
+          >
+            <div>
+              <p className="text-base font-bold text-[var(--ink)]">{t.dashboard.printQrPoster}</p>
+              <p style={{ color: "var(--ink-secondary)" }} className="mt-1 text-xs font-medium">
+                {isRtl
+                  ? "لتسجيل العملاء الجدد على الكاونتر"
+                  : "For first-time customer sign-up at the counter"}
+              </p>
+              <div className="mt-3.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="btn-primary h-10 px-5 text-sm"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>{isRtl ? "طباعة" : "Print"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(joinUrl);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1800);
+                  }}
+                  className="btn-secondary h-10 px-4 text-sm"
+                >
+                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  <span>{copied ? (isRtl ? "تم النسخ" : "Copied") : (isRtl ? "نسخ الرابط" : "Copy link")}</span>
+                </button>
+              </div>
+            </div>
+            <div className="shrink-0 rounded-2xl bg-white p-2.5 shadow-xs">
+              <QrCodeSvg value={joinUrl} size={96} label="Enrollment QR" />
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Live Signature Obsidian Card Preview + Direct Preview Links */}
+        <div className="min-w-0 space-y-4 xl:col-span-6">
+          <LoyaltyCard
+            business={activeBusiness}
+            currentStamps={Math.max(1, activeBusiness.stampsRequired - 1)}
+            rewardsAvailable={0}
+            direction={direction}
+            locale={locale}
+          />
+
+          <div className="flex flex-wrap gap-2.5">
+            <Link
+              href={`/card/${activeBusiness.slug}?preview=1`}
+              className="btn-secondary h-10 flex-1 px-4 text-sm"
+            >
+              <span>{t.screens.card}</span>
+              <ArrowUpRight className="h-4 w-4 rtl:-scale-x-100" />
+            </Link>
+            <Link
+              href={`/join/${activeBusiness.slug}`}
+              className="btn-secondary h-10 flex-1 px-4 text-sm"
+            >
+              <span>{t.screens.join}</span>
+              <ArrowUpRight className="h-4 w-4 rtl:-scale-x-100" />
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,1063 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
+import {
+  SAMPLE_ACTIVITY,
+  SAMPLE_BUSINESSES,
+  SAMPLE_CARDS,
+  SAMPLE_CUSTOMERS,
+  SAMPLE_NOTIFICATION_LOGS,
+  SAMPLE_STAFF,
+} from "./sample-data";
+import {
+  applyStampTransition,
+  CATEGORY_PRESETS,
+  formatPhoneLocal,
+  generateOpaqueQrToken,
+  maskPhone,
+  normalizeEgyptPhone,
+} from "./domain";
+import type {
+  AccessGrantRecord,
+  ActivityTransaction,
+  Business,
+  BusinessCategory,
+  CustomerProfile,
+  DesignDirection,
+  Locale,
+  LoyaltyCardRecord,
+  NotificationDeliveryLog,
+  OwnerAccount,
+  PaymentMethod,
+  StaffMember,
+} from "./types";
+
+const DAY_MS = 86_400_000;
+
+const INITIAL_OWNER_ACCOUNTS: OwnerAccount[] = [
+  {
+    id: "owner-barber-club",
+    businessId: "biz-barber-club",
+    ownerName: "أحمد عادل",
+    email: "owner@barberclub.eg",
+    phoneWa: "01012345678",
+    accessExpiresAt: new Date(Date.now() + 26 * DAY_MS).toISOString(),
+    createdAt: "2026-11-15T10:00:00Z",
+  },
+  {
+    id: "owner-roast-lab",
+    businessId: "biz-roast-lab",
+    ownerName: "سلمى نصار",
+    email: "salma@roastlab.eg",
+    phoneWa: "01122334455",
+    accessExpiresAt: new Date(Date.now() + 4 * DAY_MS).toISOString(),
+    createdAt: "2026-10-01T09:00:00Z",
+  },
+  {
+    id: "owner-shine-auto",
+    businessId: "biz-shine-auto",
+    ownerName: "رامي فؤاد",
+    email: "ramy@shineauto.eg",
+    phoneWa: "01288776655",
+    accessExpiresAt: null, // Pending WhatsApp activation
+    createdAt: "2026-12-16T18:30:00Z",
+  },
+];
+
+interface AppStateContextValue {
+  direction: DesignDirection;
+  setDirection: (dir: DesignDirection) => void;
+  locale: Locale;
+  setLocale: (loc: Locale) => void;
+  activeBusinessSlug: string;
+  setActiveBusinessSlug: (slug: string) => void;
+  businesses: Business[];
+  activeBusiness: Business;
+  customers: CustomerProfile[];
+  activeCustomerId: string;
+  cards: LoyaltyCardRecord[];
+  staff: StaffMember[];
+  activity: ActivityTransaction[];
+  notificationLogs: NotificationDeliveryLog[];
+  ownerAccounts: OwnerAccount[];
+  accessGrants: AccessGrantRecord[];
+  activeOwnerId: string | null;
+  isLiveSupabase: boolean;
+  authReady: boolean;
+  isOwnerAuthenticated: boolean;
+  hasActiveAccess: boolean;
+  isAdminUser: boolean;
+  syncFromSupabase: () => Promise<void>;
+  signOutOwner: () => Promise<void>;
+  updateBusiness: (businessId: string, patch: Partial<Business>) => void;
+  registerBusinessDemo: (input: {
+    name: string;
+    neighborhood: string;
+    category: BusinessCategory;
+    stampsRequired: number;
+    rewardTitle: string;
+  }) => Business;
+  signUpOwnerPendingDemo: (input: {
+    shopName: string;
+    neighborhood?: string;
+    category: BusinessCategory;
+    ownerName: string;
+    email: string;
+    phoneWa: string;
+  }) => { owner: OwnerAccount; business: Business };
+  signInOwnerDemo: (email: string) => OwnerAccount | null;
+  grantOwnerAccessDemo: (input: {
+    ownerId: string;
+    durationDays: number;
+    paymentMethod?: PaymentMethod;
+    amountEgp?: number;
+    paymentRef?: string;
+  }) => OwnerAccount | null;
+  revokeOwnerAccessDemo: (ownerId: string) => void;
+  redeemAccessCodeDemo: (ownerId: string, code: string) => { ok: boolean; expiresAt?: string };
+  enrollCustomerDemo: (input: {
+    businessId: string;
+    rawPhone: string;
+    fullName?: string;
+  }) =>
+    | { ok: true; card: LoyaltyCardRecord; businessSlug: string }
+    | { ok: false; code: "INVALID_PHONE" | "EXISTING_NEEDS_RECOVERY" };
+  addCustomerManuallyDemo: (input: {
+    businessId: string;
+    rawPhone: string;
+    fullName?: string;
+    grantFirstStamp?: boolean;
+  }) =>
+    | { ok: true; card: LoyaltyCardRecord }
+    | { ok: false; code: "INVALID_PHONE" | "ALREADY_EXISTS" };
+  deleteCustomerCardDemo: (cardId: string) => void;
+  issueStampDemo: (input: {
+    cardId: string;
+    staffId?: string;
+  }) => { ok: true; rewardUnlocked: boolean; card: LoyaltyCardRecord } | { ok: false };
+  redeemRewardDemo: (input: {
+    cardId: string;
+    staffId?: string;
+  }) => { ok: true; card: LoyaltyCardRecord } | { ok: false };
+  toggleCardNotifications: (cardId: string) => void;
+  toggleStaffActive: (staffId: string) => void;
+  resetStaffPinDemo: (staffId: string, newPin: string) => void;
+  addStaffDemo: (businessId: string, displayName: string, pin: string) => void;
+}
+
+const AppStateContext = createContext<AppStateContextValue | null>(null);
+
+export function AppStateProvider({ children }: { children: React.ReactNode }) {
+  const [direction, setDirection] = useState<DesignDirection>("daylight");
+  const [locale, setLocale] = useState<Locale>("ar");
+  const [activeBusinessSlug, setActiveBusinessSlug] = useState<string>("barber-club");
+  const isLiveSupabase = isSupabaseConfigured();
+  const [businesses, setBusinesses] = useState<Business[]>(() =>
+    isLiveSupabase ? [] : SAMPLE_BUSINESSES,
+  );
+  const [customers, setCustomers] = useState<CustomerProfile[]>(() =>
+    isLiveSupabase ? [] : SAMPLE_CUSTOMERS,
+  );
+  const [activeCustomerId, setActiveCustomerId] = useState<string>("cust-karim");
+  const [cards, setCards] = useState<LoyaltyCardRecord[]>(() =>
+    isLiveSupabase ? [] : SAMPLE_CARDS,
+  );
+  const [staff, setStaff] = useState<StaffMember[]>(() =>
+    isLiveSupabase ? [] : SAMPLE_STAFF,
+  );
+  const [activity, setActivity] = useState<ActivityTransaction[]>(() =>
+    isLiveSupabase ? [] : SAMPLE_ACTIVITY,
+  );
+  const [notificationLogs, setNotificationLogs] = useState<NotificationDeliveryLog[]>(() =>
+    isLiveSupabase ? [] : SAMPLE_NOTIFICATION_LOGS,
+  );
+  const [ownerAccounts, setOwnerAccounts] = useState<OwnerAccount[]>(() =>
+    isLiveSupabase ? [] : INITIAL_OWNER_ACCOUNTS,
+  );
+  const [accessGrants, setAccessGrants] = useState<AccessGrantRecord[]>([]);
+  const [activeOwnerId, setActiveOwnerId] = useState<string | null>(
+    isLiveSupabase ? null : "owner-barber-club",
+  );
+  const [hydrated, setHydrated] = useState(false);
+  const [authReady, setAuthReady] = useState(!isLiveSupabase);
+  const [isOwnerAuthenticated, setIsOwnerAuthenticated] = useState(false);
+  const [hasActiveAccess, setHasActiveAccess] = useState(!isLiveSupabase);
+  const [isAdminUser, setIsAdminUser] = useState(false);
+
+  const uniqueId = (prefix: string) =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `${prefix}-${crypto.randomUUID().slice(0, 8)}`
+      : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const setDirectionInstant = (dir: DesignDirection) => {
+    // Apply DOM attribute synchronously for 0ms visual latency (no waiting on React commit)
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.direction = dir;
+    }
+    try {
+      window.localStorage.setItem("walaa_direction", dir);
+    } catch {
+      // Ignore storage errors
+    }
+    setDirection(dir);
+  };
+
+  const setLocaleInstant = (loc: Locale) => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = loc;
+      document.documentElement.dir = loc === "ar" ? "rtl" : "ltr";
+    }
+    try {
+      window.localStorage.setItem("walaa_locale", loc);
+    } catch {
+      // Ignore storage errors
+    }
+    setLocale(loc);
+  };
+
+  useEffect(() => {
+    try {
+      const savedDir = window.localStorage.getItem("walaa_direction");
+      const savedLocale = window.localStorage.getItem("walaa_locale");
+      if (savedDir === "daylight" || savedDir === "nocturne") {
+        document.documentElement.dataset.direction = savedDir;
+        setDirection(savedDir);
+      }
+      if (savedLocale === "en" || savedLocale === "ar") {
+        document.documentElement.lang = savedLocale;
+        document.documentElement.dir = savedLocale === "ar" ? "rtl" : "ltr";
+        setLocale(savedLocale);
+      }
+      // Clean up legacy test storage so demo starts fresh
+      window.localStorage.removeItem("walaa_demo_state_v1");
+      window.localStorage.removeItem("walaa_demo_state_v2");
+      if (!isLiveSupabase) {
+        const rawDemo = window.localStorage.getItem("walaa_demo_state_v3");
+        if (rawDemo) {
+          const parsed = JSON.parse(rawDemo) as Partial<{
+            activeBusinessSlug: string;
+            businesses: Business[];
+            customers: CustomerProfile[];
+            activeCustomerId: string;
+            cards: LoyaltyCardRecord[];
+            staff: StaffMember[];
+            ownerAccounts: OwnerAccount[];
+            accessGrants: AccessGrantRecord[];
+            activeOwnerId: string | null;
+          }>;
+          if (parsed.activeBusinessSlug) setActiveBusinessSlug(parsed.activeBusinessSlug);
+          if (Array.isArray(parsed.businesses) && parsed.businesses.length > 0) {
+            setBusinesses(parsed.businesses);
+          }
+          if (Array.isArray(parsed.customers) && parsed.customers.length > 0) {
+            setCustomers(parsed.customers);
+          }
+          if (parsed.activeCustomerId) setActiveCustomerId(parsed.activeCustomerId);
+          if (Array.isArray(parsed.cards) && parsed.cards.length > 0) {
+            setCards(parsed.cards);
+          }
+          if (Array.isArray(parsed.staff) && parsed.staff.length > 0) {
+            setStaff(parsed.staff);
+          }
+          if (Array.isArray(parsed.ownerAccounts) && parsed.ownerAccounts.length > 0) {
+            setOwnerAccounts(parsed.ownerAccounts);
+          }
+          if (Array.isArray(parsed.accessGrants)) {
+            setAccessGrants(parsed.accessGrants);
+          }
+          if (parsed.activeOwnerId !== undefined) {
+            setActiveOwnerId(parsed.activeOwnerId);
+          }
+        }
+      }
+    } catch {
+      // Ignore storage access or malformed JSON errors in private browsing
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || isLiveSupabase) return;
+    try {
+      window.localStorage.setItem(
+        "walaa_demo_state_v3",
+        JSON.stringify({
+          activeBusinessSlug,
+          businesses,
+          customers,
+          activeCustomerId,
+          cards,
+          staff,
+          ownerAccounts,
+          accessGrants,
+          activeOwnerId,
+        }),
+      );
+    } catch {
+      // Ignore quota/private browsing errors
+    }
+  }, [
+    hydrated,
+    activeBusinessSlug,
+    businesses,
+    customers,
+    activeCustomerId,
+    cards,
+    staff,
+    ownerAccounts,
+    accessGrants,
+    activeOwnerId,
+  ]);
+
+  const activeBusiness = useMemo(
+    () =>
+      businesses.find((b) => b.slug === activeBusinessSlug) ??
+      businesses[0] ??
+      SAMPLE_BUSINESSES[0],
+    [businesses, activeBusinessSlug],
+  );
+
+  const syncFromSupabase = useCallback(async () => {
+    const sb = getBrowserSupabase();
+    if (!sb) {
+      setAuthReady(true);
+      return;
+    }
+    try {
+      const {
+        data: { session },
+      } = await sb.auth.getSession();
+      if (!session?.user) {
+        setIsOwnerAuthenticated(false);
+        setHasActiveAccess(false);
+        setIsAdminUser(false);
+        setAuthReady(true);
+        return;
+      }
+      setIsOwnerAuthenticated(true);
+      const { data, error } = await sb.rpc("owner_get_workspace");
+      if (error || !data || !data.profile) {
+        setHasActiveAccess(false);
+        setAuthReady(true);
+        return;
+      }
+
+      const profile = data.profile as {
+        id: string;
+        role: string;
+        access_expires_at: string | null;
+      };
+      const isAdmin = profile.role === "admin";
+      const active =
+        isAdmin ||
+        (profile.access_expires_at !== null &&
+          new Date(profile.access_expires_at).getTime() > Date.now());
+      setIsAdminUser(isAdmin);
+      setHasActiveAccess(active);
+      setActiveOwnerId(profile.id);
+
+      if (data.business) {
+        const b = data.business as Record<string, unknown>;
+        const p = (data.program ?? {}) as Record<string, unknown>;
+        const mappedBiz: Business = {
+          id: String(b.id),
+          slug: String(b.slug),
+          category: (b.category as BusinessCategory) || "barbershop",
+          name: String(b.name || "My Shop"),
+          nameAr: String(b.name_ar || b.name || "محلي"),
+          monogram: String(b.name || "W").slice(0, 2).toUpperCase(),
+          cardTheme: "obsidian",
+          neighborhood: String(b.address || ""),
+          neighborhoodAr: String(b.address_ar || b.address || ""),
+          stampsRequired: Number(p.stamps_required ?? 5),
+          rewardTitle: String(p.reward_title ?? "Free Reward"),
+          rewardTitleAr: String(p.reward_title_ar ?? "مكافأة مجانية"),
+          stampCooldownMinutes: Number(p.stamp_cooldown_minutes ?? 10),
+          remindersEnabled: Boolean(b.reminders_enabled ?? true),
+          inactivityDays: Number(b.inactivity_days ?? 20),
+          minDaysBetweenReminders: Number(b.min_days_between_reminders ?? 7),
+          reminderMessage: String(b.reminder_message ?? ""),
+          reminderMessageAr: String(b.reminder_message_ar ?? ""),
+          birthdayRemindersEnabled: false,
+          birthdayMessage: "",
+          birthdayMessageAr: "",
+        };
+        setBusinesses([mappedBiz]);
+        setActiveBusinessSlug(mappedBiz.slug);
+
+        const rawCards = Array.isArray(data.cards) ? (data.cards as Record<string, unknown>[]) : [];
+        const mappedCustomers: CustomerProfile[] = [];
+        const mappedCards: LoyaltyCardRecord[] = [];
+        for (const row of rawCards) {
+          const cid = String(row.customerId);
+          const phoneE164 = String(row.phoneE164 || "");
+          mappedCustomers.push({
+            id: cid,
+            phoneE164,
+            phoneDisplay: formatPhoneLocal(phoneE164),
+            fullName: row.customerName ? String(row.customerName) : null,
+            fullNameAr: row.customerName ? String(row.customerName) : null,
+            globalPushEnabled: true,
+          });
+          const days = Number(row.daysSinceLastVisit ?? 0);
+          const notifOn = Boolean(row.notificationsEnabled ?? true);
+          mappedCards.push({
+            id: String(row.id),
+            businessId: String(row.businessId),
+            customerId: cid,
+            qrToken: String(row.qrToken || ""),
+            currentStamps: Number(row.currentStamps ?? 0),
+            rewardsAvailable: Number(row.rewardsAvailable ?? 0),
+            totalRewardsRedeemed: Number(row.totalRewardsRedeemed ?? 0),
+            totalVisits: Number(row.totalVisits ?? 0),
+            lastVisitAt: String(row.lastVisitAt || new Date().toISOString()),
+            notificationsEnabled: notifOn,
+            reminderStatus: !notifOn ? "muted" : days >= mappedBiz.inactivityDays ? "due" : "scheduled",
+            daysSinceLastVisit: days,
+          });
+        }
+        setCustomers(mappedCustomers);
+        setCards(mappedCards);
+
+        const rawLogs = Array.isArray(data.logs) ? (data.logs as Record<string, unknown>[]) : [];
+        setNotificationLogs(
+          rawLogs.map((l) => ({
+            id: String(l.id),
+            businessId: mappedBiz.id,
+            customerName: String(l.customerName || ""),
+            customerNameAr: String(l.customerName || ""),
+            kind: (l.kind as NotificationDeliveryLog["kind"]) || "inactivity_reminder",
+            channel: "web_push",
+            status: (l.status as NotificationDeliveryLog["status"]) || "sent",
+            preview: String(l.preview || ""),
+            previewAr: String(l.preview || ""),
+            sentAtLabel: String(l.createdAt || "").slice(0, 10),
+            sentAtLabelAr: String(l.createdAt || "").slice(0, 10),
+          })),
+        );
+      }
+    } finally {
+      setAuthReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isLiveSupabase) return;
+    void syncFromSupabase();
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+    const {
+      data: { subscription },
+    } = sb.auth.onAuthStateChange(() => {
+      void syncFromSupabase();
+    });
+    return () => subscription.unsubscribe();
+  }, [isLiveSupabase, syncFromSupabase]);
+
+  const signOutOwner = useCallback(async () => {
+    const sb = getBrowserSupabase();
+    if (sb) {
+      await sb.auth.signOut();
+    }
+    setIsOwnerAuthenticated(false);
+    setHasActiveAccess(false);
+    setIsAdminUser(false);
+    setActiveOwnerId(null);
+    if (isLiveSupabase) {
+      setBusinesses([]);
+      setCustomers([]);
+      setCards([]);
+      setNotificationLogs([]);
+    }
+  }, [isLiveSupabase]);
+
+  const updateBusiness = (businessId: string, patch: Partial<Business>) => {
+    setBusinesses((prev) =>
+      prev.map((b) => (b.id === businessId ? { ...b, ...patch } : b)),
+    );
+    const sb = getBrowserSupabase();
+    if (sb && isOwnerAuthenticated) {
+      void sb.rpc("owner_update_settings", {
+        p_name: patch.name ?? null,
+        p_name_ar: patch.nameAr ?? null,
+        p_address: patch.neighborhood ?? null,
+        p_address_ar: patch.neighborhoodAr ?? null,
+        p_stamps_required: patch.stampsRequired ?? null,
+        p_reward_title: patch.rewardTitle ?? null,
+        p_reward_title_ar: patch.rewardTitleAr ?? null,
+        p_reminders_enabled: patch.remindersEnabled ?? null,
+        p_inactivity_days: patch.inactivityDays ?? null,
+        p_reminder_message: patch.reminderMessage ?? null,
+        p_reminder_message_ar: patch.reminderMessageAr ?? null,
+      });
+    }
+  };
+
+  const registerBusinessDemo: AppStateContextValue["registerBusinessDemo"] = ({
+    name,
+    neighborhood,
+    category,
+    stampsRequired,
+    rewardTitle,
+  }) => {
+    const preset = CATEGORY_PRESETS[category];
+    const cleanName = name.trim().slice(0, 50) || (locale === "ar" ? preset.labelAr : preset.labelEn);
+    const cleanHood = neighborhood.trim().slice(0, 50) || (locale === "ar" ? "القاهرة" : "Cairo");
+    const cleanReward =
+      rewardTitle.trim().slice(0, 50) ||
+      (locale === "ar" ? preset.rewardTitleAr : preset.rewardTitleEn);
+    const baseSlug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || `shop-${Date.now().toString(36).slice(-4)}`;
+    const slug = businesses.some((b) => b.slug === baseSlug)
+      ? `${baseSlug}-${Date.now().toString(36).slice(-3)}`
+      : baseSlug;
+
+    const newBizId = uniqueId("biz");
+    const newBusiness: Business = {
+      id: newBizId,
+      slug,
+      category,
+      name: cleanName,
+      nameAr: cleanName,
+      monogram: cleanName.slice(0, 2).toUpperCase(),
+      cardTheme: "obsidian",
+      neighborhood: cleanHood,
+      neighborhoodAr: cleanHood,
+      stampsRequired: Math.min(12, Math.max(2, stampsRequired)),
+      rewardTitle: cleanReward,
+      rewardTitleAr: cleanReward,
+      stampCooldownMinutes: 10,
+      remindersEnabled: true,
+      inactivityDays: preset.inactivityDays,
+      minDaysBetweenReminders: 7,
+      reminderMessage: preset.reminderEn,
+      reminderMessageAr: preset.reminderAr,
+      birthdayRemindersEnabled: false,
+      birthdayMessage: "Happy Birthday from {shop}! Drop by this week for a special treat.",
+      birthdayMessageAr: "كل سنة وأنت طيب من {shop}! شرفنا الأسبوع ده بهدية خاصة.",
+      latitude: null,
+      longitude: null,
+      geofenceRadiusM: null,
+    };
+
+    const ownerOperator: StaffMember = {
+      id: uniqueId("staff"),
+      businessId: newBizId,
+      role: "owner",
+      displayName: "Owner",
+      displayNameAr: "صاحب المحل",
+      demoPin: "123456",
+      isActive: true,
+      stampsIssuedCount: 0,
+      lastActiveLabel: "Just now",
+      lastActiveLabelAr: "الآن",
+    };
+
+    setBusinesses((prev) => [newBusiness, ...prev]);
+    setStaff((prev) => [ownerOperator, ...prev]);
+    setActiveBusinessSlug(slug);
+    return newBusiness;
+  };
+
+  const signUpOwnerPendingDemo: AppStateContextValue["signUpOwnerPendingDemo"] = ({
+    shopName,
+    neighborhood,
+    category,
+    ownerName,
+    email,
+    phoneWa,
+  }) => {
+    const preset = CATEGORY_PRESETS[category];
+    const biz = registerBusinessDemo({
+      name: shopName,
+      neighborhood: neighborhood ?? "",
+      category,
+      stampsRequired: preset.stampsRequired,
+      rewardTitle: locale === "ar" ? preset.rewardTitleAr : preset.rewardTitleEn,
+    });
+    const newOwner: OwnerAccount = {
+      id: uniqueId("owner"),
+      businessId: biz.id,
+      ownerName: ownerName.trim() || shopName.trim(),
+      email: email.trim().toLowerCase(),
+      phoneWa: phoneWa.trim(),
+      accessExpiresAt: null, // Always pending WhatsApp approval first!
+      createdAt: new Date().toISOString(),
+    };
+    setOwnerAccounts((prev) => [newOwner, ...prev]);
+    setActiveOwnerId(newOwner.id);
+    return { owner: newOwner, business: biz };
+  };
+
+  const signInOwnerDemo = (email: string): OwnerAccount | null => {
+    const clean = email.trim().toLowerCase();
+    const found = ownerAccounts.find((o) => o.email.toLowerCase() === clean) ?? null;
+    if (found) {
+      setActiveOwnerId(found.id);
+      const biz = businesses.find((b) => b.id === found.businessId);
+      if (biz) setActiveBusinessSlug(biz.slug);
+    }
+    return found;
+  };
+
+  const grantOwnerAccessDemo: AppStateContextValue["grantOwnerAccessDemo"] = ({
+    ownerId,
+    durationDays,
+    paymentMethod = "instapay",
+    amountEgp = 0,
+    paymentRef = "",
+  }) => {
+    const target = ownerAccounts.find((o) => o.id === ownerId);
+    if (!target) return null;
+    const baseTime =
+      target.accessExpiresAt && new Date(target.accessExpiresAt).getTime() > Date.now()
+        ? new Date(target.accessExpiresAt).getTime()
+        : Date.now();
+    const nextExpires = new Date(baseTime + durationDays * DAY_MS).toISOString();
+    const updated: OwnerAccount = { ...target, accessExpiresAt: nextExpires };
+    setOwnerAccounts((prev) => prev.map((o) => (o.id === ownerId ? updated : o)));
+
+    const grant: AccessGrantRecord = {
+      id: uniqueId("grant"),
+      ownerId,
+      businessId: target.businessId,
+      ownerEmail: target.email,
+      paymentMethod,
+      paymentRef: paymentRef.trim(),
+      amountEgp,
+      durationDays,
+      grantedAt: new Date().toISOString(),
+      expiresAt: nextExpires,
+    };
+    setAccessGrants((prev) => [grant, ...prev]);
+    return updated;
+  };
+
+  const revokeOwnerAccessDemo = (ownerId: string) => {
+    setOwnerAccounts((prev) =>
+      prev.map((o) => (o.id === ownerId ? { ...o, accessExpiresAt: null } : o)),
+    );
+  };
+
+  const redeemAccessCodeDemo = (ownerId: string, code: string) => {
+    const clean = code.trim().toUpperCase();
+    if (clean !== "WALAA-VIP" && clean !== "WALAA-30") {
+      return { ok: false };
+    }
+    const updated = grantOwnerAccessDemo({
+      ownerId,
+      durationDays: 30,
+      paymentMethod: "free",
+      paymentRef: `CODE:${clean}`,
+    });
+    return updated ? { ok: true, expiresAt: updated.accessExpiresAt ?? undefined } : { ok: false };
+  };
+
+  const enrollCustomerDemo: AppStateContextValue["enrollCustomerDemo"] = ({
+    businessId,
+    rawPhone,
+    fullName,
+  }) => {
+    const normalized = normalizeEgyptPhone(rawPhone);
+    if (!normalized) {
+      return { ok: false, code: "INVALID_PHONE" };
+    }
+
+    const business = businesses.find((b) => b.id === businessId) ?? businesses[0];
+    const existingCustomer = customers.find((c) => c.phoneE164 === normalized);
+
+    if (existingCustomer && existingCustomer.id !== activeCustomerId) {
+      // Never expose another user's existing card solely from typing a phone number
+      return { ok: false, code: "EXISTING_NEEDS_RECOVERY" };
+    }
+
+    if (existingCustomer) {
+      const existingCard = cards.find(
+        (c) => c.customerId === existingCustomer.id && c.businessId === business.id,
+      );
+      if (existingCard) {
+        return { ok: true, card: existingCard, businessSlug: business.slug };
+      }
+      const newCard: LoyaltyCardRecord = {
+        id: uniqueId("card"),
+        businessId: business.id,
+        customerId: existingCustomer.id,
+        qrToken: generateOpaqueQrToken(),
+        currentStamps: 0,
+        rewardsAvailable: 0,
+        totalRewardsRedeemed: 0,
+        totalVisits: 0,
+        lastVisitAt: new Date().toISOString(),
+        notificationsEnabled: true,
+        reminderStatus: "scheduled",
+        daysSinceLastVisit: 0,
+      };
+      setCards((prev) => [newCard, ...prev]);
+      return { ok: true, card: newCard, businessSlug: business.slug };
+    }
+
+    const customerId = uniqueId("cust");
+    const cleanName = fullName?.trim().slice(0, 60) || null;
+    const newCustomer: CustomerProfile = {
+      id: customerId,
+      phoneE164: normalized,
+      phoneDisplay: formatPhoneLocal(normalized),
+      fullName: cleanName,
+      fullNameAr: cleanName,
+      globalPushEnabled: true,
+    };
+
+    const newCard: LoyaltyCardRecord = {
+      id: uniqueId("card"),
+      businessId: business.id,
+      customerId,
+      qrToken: generateOpaqueQrToken(),
+      currentStamps: 0,
+      rewardsAvailable: 0,
+      totalRewardsRedeemed: 0,
+      totalVisits: 0,
+      lastVisitAt: new Date().toISOString(),
+      notificationsEnabled: true,
+      reminderStatus: "scheduled",
+      daysSinceLastVisit: 0,
+    };
+
+    setCustomers((prev) => [newCustomer, ...prev]);
+    setCards((prev) => [newCard, ...prev]);
+    setActiveCustomerId(customerId);
+    return { ok: true, card: newCard, businessSlug: business.slug };
+  };
+
+  const addCustomerManuallyDemo: AppStateContextValue["addCustomerManuallyDemo"] = ({
+    businessId,
+    rawPhone,
+    fullName,
+    grantFirstStamp = true,
+  }) => {
+    const normalized = normalizeEgyptPhone(rawPhone);
+    if (!normalized) {
+      return { ok: false, code: "INVALID_PHONE" };
+    }
+
+    const business = businesses.find((b) => b.id === businessId) ?? businesses[0];
+    const existingCustomer = customers.find((c) => c.phoneE164 === normalized);
+    const cleanName = fullName?.trim().slice(0, 50) || null;
+
+    if (existingCustomer) {
+      const existingCard = cards.find(
+        (c) => c.customerId === existingCustomer.id && c.businessId === business.id,
+      );
+      if (existingCard) {
+        return { ok: false, code: "ALREADY_EXISTS" };
+      }
+      const newCard: LoyaltyCardRecord = {
+        id: uniqueId("card"),
+        businessId: business.id,
+        customerId: existingCustomer.id,
+        qrToken: generateOpaqueQrToken(),
+        currentStamps: grantFirstStamp ? 1 : 0,
+        rewardsAvailable: 0,
+        totalRewardsRedeemed: 0,
+        totalVisits: grantFirstStamp ? 1 : 0,
+        lastVisitAt: new Date().toISOString(),
+        notificationsEnabled: true,
+        reminderStatus: "scheduled",
+        daysSinceLastVisit: 0,
+      };
+      setCards((prev) => [newCard, ...prev]);
+      const sb = getBrowserSupabase();
+      if (sb && isOwnerAuthenticated) {
+        void sb
+          .rpc("owner_add_customer", {
+            p_phone_e164: normalized,
+            p_full_name: cleanName,
+            p_grant_first_stamp: grantFirstStamp,
+          })
+          .then(() => syncFromSupabase());
+      }
+      return { ok: true, card: newCard };
+    }
+
+    const customerId = uniqueId("cust");
+    const newCustomer: CustomerProfile = {
+      id: customerId,
+      phoneE164: normalized,
+      phoneDisplay: formatPhoneLocal(normalized),
+      fullName: cleanName,
+      fullNameAr: cleanName,
+      globalPushEnabled: true,
+    };
+
+    const newCard: LoyaltyCardRecord = {
+      id: uniqueId("card"),
+      businessId: business.id,
+      customerId,
+      qrToken: generateOpaqueQrToken(),
+      currentStamps: grantFirstStamp ? 1 : 0,
+      rewardsAvailable: 0,
+      totalRewardsRedeemed: 0,
+      totalVisits: grantFirstStamp ? 1 : 0,
+      lastVisitAt: new Date().toISOString(),
+      notificationsEnabled: true,
+      reminderStatus: "scheduled",
+      daysSinceLastVisit: 0,
+    };
+
+    setCustomers((prev) => [newCustomer, ...prev]);
+    setCards((prev) => [newCard, ...prev]);
+    const sb = getBrowserSupabase();
+    if (sb && isOwnerAuthenticated) {
+      void sb
+        .rpc("owner_add_customer", {
+          p_phone_e164: normalized,
+          p_full_name: cleanName,
+          p_grant_first_stamp: grantFirstStamp,
+        })
+        .then(() => syncFromSupabase());
+    }
+    return { ok: true, card: newCard };
+  };
+
+  const deleteCustomerCardDemo = (cardId: string) => {
+    setCards((prev) => prev.filter((c) => c.id !== cardId));
+    const sb = getBrowserSupabase();
+    if (sb && isOwnerAuthenticated) {
+      void sb.rpc("owner_delete_card", { p_card_id: cardId });
+    }
+  };
+
+  const issueStampDemo: AppStateContextValue["issueStampDemo"] = ({
+    cardId,
+    staffId,
+  }) => {
+    const targetCard = cards.find((c) => c.id === cardId);
+    if (!targetCard) return { ok: false };
+    const business = businesses.find((b) => b.id === targetCard.businessId);
+    const staffMember = staffId ? staff.find((s) => s.id === staffId) : undefined;
+    const customer = customers.find((c) => c.id === targetCard.customerId);
+    if (!business || !customer) return { ok: false };
+
+    const next = applyStampTransition(
+      targetCard.currentStamps,
+      targetCard.rewardsAvailable,
+      business.stampsRequired,
+    );
+
+    const updatedCard: LoyaltyCardRecord = {
+      ...targetCard,
+      currentStamps: next.currentStamps,
+      rewardsAvailable: next.rewardsAvailable,
+      totalVisits: targetCard.totalVisits + 1,
+      lastVisitAt: new Date().toISOString(),
+      daysSinceLastVisit: 0,
+      reminderStatus: targetCard.notificationsEnabled ? "scheduled" : "muted",
+    };
+
+    setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
+    const sb = getBrowserSupabase();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardId);
+    if (sb && isOwnerAuthenticated && isUuid) {
+      void sb
+        .rpc("owner_issue_stamp", { p_card_id: cardId, p_override_cooldown: true })
+        .then(() => syncFromSupabase());
+    }
+    if (staffMember) {
+      setStaff((prev) =>
+        prev.map((s) =>
+          s.id === staffMember.id
+            ? {
+                ...s,
+                stampsIssuedCount: s.stampsIssuedCount + 1,
+                lastActiveLabel: "Just now",
+                lastActiveLabelAr: "الآن",
+              }
+            : s,
+        ),
+      );
+    }
+
+    const newTx: ActivityTransaction = {
+      id: uniqueId("tx"),
+      businessId: business.id,
+      cardId: targetCard.id,
+      customerName: customer.fullName ?? customer.phoneDisplay,
+      customerNameAr: customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay,
+      customerPhoneMasked: maskPhone(customer.phoneE164),
+      staffName: staffMember?.displayName ?? "Owner",
+      staffNameAr: staffMember?.displayNameAr ?? "صاحب المحل",
+      type: "stamp_add",
+      stampsAfter: updatedCard.currentStamps,
+      stampsRequired: business.stampsRequired,
+      createdAtLabel: "Just now",
+      createdAtLabelAr: "الآن",
+    };
+    setActivity((prev) => [newTx, ...prev]);
+
+    if (next.rewardUnlocked) {
+      const log: NotificationDeliveryLog = {
+        id: uniqueId("notif"),
+        businessId: business.id,
+        customerName: customer.fullName ?? customer.phoneDisplay,
+        customerNameAr: customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay,
+        kind: "reward_unlocked",
+        channel: "web_push",
+        status: updatedCard.notificationsEnabled ? "sent" : "skipped",
+        preview: `Reward unlocked: ${business.rewardTitle} is ready at ${business.name}.`,
+        previewAr: `مكافأتك جاهزة: ${business.rewardTitleAr} متاحة في ${business.nameAr}.`,
+        sentAtLabel: "Just now",
+        sentAtLabelAr: "الآن",
+      };
+      setNotificationLogs((prev) => [log, ...prev]);
+    }
+
+    return { ok: true, rewardUnlocked: next.rewardUnlocked, card: updatedCard };
+  };
+
+  const redeemRewardDemo: AppStateContextValue["redeemRewardDemo"] = ({
+    cardId,
+    staffId,
+  }) => {
+    const targetCard = cards.find((c) => c.id === cardId);
+    if (!targetCard || targetCard.rewardsAvailable < 1) return { ok: false };
+    const business = businesses.find((b) => b.id === targetCard.businessId);
+    const staffMember = staffId ? staff.find((s) => s.id === staffId) : undefined;
+    const customer = customers.find((c) => c.id === targetCard.customerId);
+    if (!business || !customer) return { ok: false };
+
+    const updatedCard: LoyaltyCardRecord = {
+      ...targetCard,
+      rewardsAvailable: targetCard.rewardsAvailable - 1,
+      totalRewardsRedeemed: targetCard.totalRewardsRedeemed + 1,
+    };
+    setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
+    const sb = getBrowserSupabase();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardId);
+    if (sb && isOwnerAuthenticated && isUuid) {
+      void sb.rpc("owner_redeem_reward", { p_card_id: cardId }).then(() => syncFromSupabase());
+    }
+
+    const newTx: ActivityTransaction = {
+      id: uniqueId("tx"),
+      businessId: business.id,
+      cardId: targetCard.id,
+      customerName: customer.fullName ?? customer.phoneDisplay,
+      customerNameAr: customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay,
+      customerPhoneMasked: maskPhone(customer.phoneE164),
+      staffName: staffMember?.displayName ?? "Owner",
+      staffNameAr: staffMember?.displayNameAr ?? "صاحب المحل",
+      type: "reward_redeem",
+      stampsAfter: updatedCard.currentStamps,
+      stampsRequired: business.stampsRequired,
+      rewardTitle: business.rewardTitle,
+      rewardTitleAr: business.rewardTitleAr,
+      createdAtLabel: "Just now",
+      createdAtLabelAr: "الآن",
+    };
+    setActivity((prev) => [newTx, ...prev]);
+    return { ok: true, card: updatedCard };
+  };
+
+  const toggleCardNotifications = (cardId: string) => {
+    setCards((prev) =>
+      prev.map((c) =>
+        c.id === cardId
+          ? {
+              ...c,
+              notificationsEnabled: !c.notificationsEnabled,
+              reminderStatus: !c.notificationsEnabled ? "scheduled" : "muted",
+            }
+          : c,
+      ),
+    );
+  };
+
+  const toggleStaffActive = (staffId: string) => {
+    setStaff((prev) =>
+      prev.map((s) => (s.id === staffId ? { ...s, isActive: !s.isActive } : s)),
+    );
+  };
+
+  const resetStaffPinDemo = (staffId: string, newPin: string) => {
+    setStaff((prev) =>
+      prev.map((s) => (s.id === staffId ? { ...s, demoPin: newPin } : s)),
+    );
+  };
+
+  const addStaffDemo = (businessId: string, displayName: string, pin: string) => {
+    const item: StaffMember = {
+      id: uniqueId("staff"),
+      businessId,
+      role: "staff",
+      displayName,
+      displayNameAr: displayName,
+      demoPin: pin,
+      isActive: true,
+      stampsIssuedCount: 0,
+      lastActiveLabel: "Never",
+      lastActiveLabelAr: "لم يسجل بعد",
+    };
+    setStaff((prev) => [item, ...prev]);
+  };
+
+  return (
+    <AppStateContext.Provider
+      value={{
+        direction,
+        setDirection: setDirectionInstant,
+        locale,
+        setLocale: setLocaleInstant,
+        activeBusinessSlug,
+        setActiveBusinessSlug,
+        businesses,
+        activeBusiness,
+        customers,
+        activeCustomerId,
+        cards,
+        staff,
+        activity,
+        notificationLogs,
+        ownerAccounts,
+        accessGrants,
+        activeOwnerId,
+        isLiveSupabase,
+        authReady,
+        isOwnerAuthenticated,
+        hasActiveAccess,
+        isAdminUser,
+        syncFromSupabase,
+        signOutOwner,
+        updateBusiness,
+        registerBusinessDemo,
+        signUpOwnerPendingDemo,
+        signInOwnerDemo,
+        grantOwnerAccessDemo,
+        revokeOwnerAccessDemo,
+        redeemAccessCodeDemo,
+        enrollCustomerDemo,
+        addCustomerManuallyDemo,
+        deleteCustomerCardDemo,
+        issueStampDemo,
+        redeemRewardDemo,
+        toggleCardNotifications,
+        toggleStaffActive,
+        resetStaffPinDemo,
+        addStaffDemo,
+      }}
+    >
+      {children}
+    </AppStateContext.Provider>
+  );
+}
+
+export function useAppState() {
+  const ctx = useContext(AppStateContext);
+  if (!ctx) {
+    throw new Error("useAppState must be used within AppStateProvider");
+  }
+  return ctx;
+}

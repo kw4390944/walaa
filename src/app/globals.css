@@ -1,0 +1,296 @@
+@import "tailwindcss";
+
+@layer base {
+  /* ========================================================================
+     Bright Mode (Inspired by Coinview + Whale Loans: Ice Backdrop, Matte Dark
+     Dock Rail, Pure White Rounded Sheet, Soft Pastel Metric Tiles)
+     ======================================================================== */
+  :root,
+  html[data-direction="daylight"] {
+    --bg-stage: #edf4fc;
+    --bg-sheet: #ffffff;
+    --bg-dock: #141416;
+    --bg-dock-hover: #232429;
+    --bg-dock-active: #2a2b31;
+    --dock-logo-bg: #f4eee1;
+    --dock-logo-ink: #141416;
+    --bg-subtle: #f4f6f9;
+    --bg-hover: #eaedf2;
+    --border: #e9edf3;
+    --border-strong: #d5dce6;
+    --ink: #111318;
+    --ink-secondary: #3f4654;
+    --ink-muted: #6e7687;
+
+    --accent: #141416;
+    --accent-hover: #282a30;
+    --accent-fg: #ffffff;
+    --accent-soft: #cde0fa;
+    --accent-soft-ink: #111318;
+
+    /* Mobile Bottom Tab Bar — Native Frosted White Edge-to-Edge Dock + Brand Blue Active */
+    --tabbar-bg: rgba(255, 255, 255, 0.94);
+    --tabbar-border: #e2e8f0;
+    --tabbar-shadow: 0 -6px 24px -8px rgba(15, 23, 42, 0.09);
+    --tabbar-ink: #64748b;
+    --tabbar-active-bg: #e8f2fe;
+    --tabbar-active-ink: #1d63ed;
+
+    /* Soft Pastel Bento Surface Tokens (Image 1) */
+    --tile-sky: #e8f2fe;
+    --tile-sky-line: #3b82f6;
+    --chart-stroke: #1d63ed;
+    --chart-grid: rgba(17, 19, 24, 0.08);
+    --bar-track: rgba(17, 19, 24, 0.055);
+    --tile-lavender: #ece6fa;
+    --tile-lavender-ink: #5137b3;
+    --tile-mint: #dff3e4;
+    --tile-mint-ink: #14723c;
+    --tile-cream: #fbf2d8;
+    --tile-cream-ink: #9e5b0e;
+    --dark-card-bg: #141416;
+    --dark-card-surface: #1d1f24;
+    --dark-card-ink: #ffffff;
+    --dark-card-muted: rgba(255, 255, 255, 0.68);
+
+    --positive: #15803d;
+    --positive-soft: #dcfce7;
+    --warning: #b45309;
+    --warning-soft: #fef3c7;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+
+    --radius-control: 12px;
+    --radius-tile: 22px;
+    --radius-sheet: 28px;
+    --radius-pass: 22px;
+    --shadow-sheet: 0 20px 50px -24px rgba(17, 24, 39, 0.14);
+    --shadow-pass: 0 18px 40px -18px rgba(17, 19, 24, 0.34);
+    --font-ui: var(--font-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  /* ========================================================================
+     Dark Mode (Seamless Dark Morph — Deep Obsidian Sheet + Soft Muted Tints)
+     ======================================================================== */
+  html[data-direction="nocturne"] {
+    --bg-stage: #090a0d;
+    --bg-sheet: #12141a;
+    --bg-dock: #0b0c10;
+    --bg-dock-hover: #1b1e26;
+    --bg-dock-active: #242834;
+    --dock-logo-bg: #f4eee1;
+    --dock-logo-ink: #141416;
+    --bg-subtle: #1a1d26;
+    --bg-hover: #232734;
+    --border: #232734;
+    --border-strong: #32384a;
+    --ink: #f5f7fa;
+    --ink-secondary: #d5dce8;
+    --ink-muted: #9fa8bc;
+
+    --accent: #cde0fa;
+    --accent-hover: #dbeaff;
+    --accent-fg: #111318;
+    --accent-soft: #cde0fa;
+    --accent-soft-ink: #111318;
+
+    /* Mobile Bottom Tab Bar — Elevated Charcoal Glass Edge-to-Edge Dock + Luminous Blue Active */
+    --tabbar-bg: rgba(22, 26, 36, 0.94);
+    --tabbar-border: rgba(255, 255, 255, 0.11);
+    --tabbar-shadow: 0 -8px 28px -6px rgba(0, 0, 0, 0.55);
+    --tabbar-ink: #8e99ad;
+    --tabbar-active-bg: rgba(122, 179, 255, 0.16);
+    --tabbar-active-ink: #7ab3ff;
+
+    --tile-sky: #162234;
+    --tile-sky-line: #7ab3ff;
+    --chart-stroke: #7ab3ff;
+    --chart-grid: rgba(255, 255, 255, 0.1);
+    --bar-track: rgba(255, 255, 255, 0.08);
+    --tile-lavender: #221d33;
+    --tile-lavender-ink: #c7b8ff;
+    --tile-mint: #152920;
+    --tile-mint-ink: #72e6a5;
+    --tile-cream: #2b2416;
+    --tile-cream-ink: #f8cf70;
+    --dark-card-bg: #1b1e28;
+    --dark-card-surface: #252936;
+    --dark-card-ink: #ffffff;
+    --dark-card-muted: rgba(255, 255, 255, 0.68);
+
+    --positive: #4ade80;
+    --positive-soft: rgba(74, 222, 128, 0.14);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.14);
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.16);
+
+    --radius-control: 12px;
+    --radius-tile: 22px;
+    --radius-sheet: 28px;
+    --radius-pass: 22px;
+    --shadow-sheet: 0 24px 60px -20px rgba(0, 0, 0, 0.65);
+    --shadow-pass: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 22px 44px -18px rgba(0, 0, 0, 0.72);
+    --font-ui: var(--font-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  /* Arabic-First Proportional Optical Sizing:
+     Arabic glyphs sit smaller visually than Latin at the same px, so 17px root
+     + Cairo + generous 1.65 leading gives authentic Egyptian/GCC product balance. */
+  html[dir="rtl"] {
+    --font-ui: var(--font-cairo), -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 17px;
+    line-height: 1.62;
+  }
+
+  html[dir="ltr"] {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: var(--bg-stage);
+    color: var(--ink);
+    font-family: var(--font-ui);
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--bg-stage);
+    color: var(--ink);
+    caret-color: var(--ink);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  html[dir="ltr"] h1,
+  html[dir="ltr"] h2 {
+    letter-spacing: -0.025em;
+  }
+
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2 {
+    letter-spacing: 0;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--tile-sky-line);
+    outline-offset: 2px;
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.bidi-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@layer components {
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: var(--accent);
+    color: var(--accent-fg);
+    border-radius: 9999px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms ease, transform 140ms ease, opacity 160ms ease;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background-color: var(--bg-subtle);
+    color: var(--ink);
+    border-radius: 9999px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms ease, transform 140ms ease, opacity 160ms ease;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+  }
+
+  .btn-secondary:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+
+  .field-input {
+    background-color: var(--bg-subtle);
+    color: var(--ink);
+    border: 1.5px solid transparent;
+    border-radius: 14px;
+    font-size: 1rem;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .field-input::placeholder {
+    color: var(--ink-muted);
+  }
+
+  .field-input:focus {
+    outline: none;
+    background-color: var(--bg-sheet);
+    border-color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
