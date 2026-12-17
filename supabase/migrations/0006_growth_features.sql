@@ -210,14 +210,14 @@ BEGIN
 
     v_paged := v_total > c_full_limit;
 
-    SELECT COALESCE(jsonb_agg(public.walaa_card_json(lc, bm, c) ORDER BY bm.updated_at DESC), '[]'::jsonb)
+    SELECT COALESCE(jsonb_agg(public.walaa_card_json(lc, bm, c) ORDER BY bm.updated_at DESC, lc.id), '[]'::jsonb)
     INTO v_cards
     FROM (
       SELECT lc0.id
       FROM public.loyalty_cards lc0
       JOIN public.business_memberships bm0 ON bm0.id = lc0.membership_id
       WHERE lc0.business_id = v_profile.business_id
-      ORDER BY bm0.updated_at DESC
+      ORDER BY bm0.updated_at DESC, lc0.id
       LIMIT CASE WHEN v_paged THEN c_page ELSE c_full_limit END
     ) pick
     JOIN public.loyalty_cards lc ON lc.id = pick.id
@@ -316,10 +316,10 @@ BEGIN
       )
   ),
   page AS (
-    SELECT id, updated_at FROM matches ORDER BY updated_at DESC OFFSET v_offset LIMIT v_limit
+    SELECT id, updated_at FROM matches ORDER BY updated_at DESC, id OFFSET v_offset LIMIT v_limit
   )
   SELECT (SELECT COUNT(*) FROM matches),
-         COALESCE(jsonb_agg(public.walaa_card_json(lc, bm, c) ORDER BY page.updated_at DESC), '[]'::jsonb)
+         COALESCE(jsonb_agg(public.walaa_card_json(lc, bm, c) ORDER BY page.updated_at DESC, page.id), '[]'::jsonb)
   INTO v_total, v_rows
   FROM page
   JOIN public.loyalty_cards lc ON lc.id = page.id
