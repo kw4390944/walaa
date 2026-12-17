@@ -19,7 +19,10 @@ export default function CustomersPage() {
     cardsPaged,
     cardsTotal,
     searchCards,
+    can,
   } = useAppState();
+  const canDelete = can("delete_customers");
+  const canAdd = can("add_customers");
   const reduced = useReducedMotion();
   const isRtl = locale === "ar";
   const t = getCopy(locale);
@@ -152,7 +155,7 @@ export default function CustomersPage() {
       <div className="space-y-3 sm:flex sm:items-center sm:justify-between sm:gap-3 sm:space-y-0">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-3xl font-bold text-[var(--ink)]">{t.dashboard.customers}</h1>
-          <button
+          {canAdd && <button
             type="button"
             onClick={() => {
               setShowAddForm((v) => !v);
@@ -162,7 +165,7 @@ export default function CustomersPage() {
           >
             {showAddForm ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
             <span>{isRtl ? "إضافة عميل" : "Add client"}</span>
-          </button>
+          </button>}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -177,7 +180,7 @@ export default function CustomersPage() {
             />
           </div>
 
-          <button
+          {canAdd && <button
             type="button"
             onClick={() => {
               setShowAddForm((v) => !v);
@@ -187,13 +190,13 @@ export default function CustomersPage() {
           >
             {showAddForm ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
             <span>{isRtl ? "إضافة عميل" : "Add client"}</span>
-          </button>
+          </button>}
         </div>
       </div>
 
       {/* Inline Manual Add Client Panel */}
       <AnimatePresence>
-        {showAddForm && (
+        {showAddForm && canAdd && (
           <motion.form
             onSubmit={handleManualAdd}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
@@ -375,7 +378,7 @@ export default function CustomersPage() {
                   )}
 
                   {/* Fast 2-Tap Inline Delete (No Harsh Browser Alert) */}
-                  {isConfirming ? (
+                  {!canDelete ? null : isConfirming ? (
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -437,7 +440,7 @@ export default function CustomersPage() {
         </div>
       )}
 
-      <CleanupRecentSignups />
+      {canDelete && <CleanupRecentSignups />}
     </div>
   );
 }

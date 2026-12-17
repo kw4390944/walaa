@@ -218,3 +218,44 @@ export interface ActivityPage {
   members: ActivityMember[];
   hasMore: boolean;
 }
+
+// ---------------- Staff accounts (0008) ----------------
+export type StaffPermission =
+  | "stamp"
+  | "redeem"
+  | "add_customers"
+  | "view_customers"
+  | "delete_customers"
+  | "send_reminders"
+  | "view_reports"
+  | "edit_settings";
+
+export type StaffRole = "cashier" | "manager";
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  username: string | null;
+  role: "owner" | "staff";
+  staffRole: StaffRole | null;
+  permissions: Record<StaffPermission, boolean>;
+  active: boolean;
+  hasLogin: boolean;
+  createdAt: string;
+  lastActionAt: string | null;
+  stampsToday: number;
+}
+
+export interface TeamList {
+  staff: TeamMember[];
+  presets: Record<StaffRole, Record<StaffPermission, boolean>>;
+}
+
+/** Who is using the dashboard right now */
+export interface Viewer {
+  kind: "owner" | "staff";
+  name: string;
+  username?: string | null;
+  staffRole?: StaffRole | null;
+  permissions: Record<StaffPermission, boolean>;
+}

@@ -19,7 +19,7 @@ export function WhatsAppReminderButton({
   customer: CustomerProfile;
   compact?: boolean;
 }) {
-  const { locale, markWhatsappReminded } = useAppState();
+  const { locale, markWhatsappReminded, can } = useAppState();
   const isRtl = locale === "ar";
   const shop = isRtl ? business.nameAr : business.name;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -29,6 +29,8 @@ export function WhatsAppReminderButton({
     ? `${message}\n\n${isRtl ? "بطاقتك:" : "Your card:"} ${origin}${cardPath(business.slug, card.qrToken)}`
     : message;
   const href = `https://wa.me/${customer.phoneE164.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+
+  if (!can("send_reminders")) return null;
 
   return (
     <span className="inline-flex items-center gap-1.5">

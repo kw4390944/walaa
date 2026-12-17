@@ -29,13 +29,18 @@ const ROTATION_SECONDS = 45;
  */
 export function StaffView({ business: businessProp, embedded = false }: StaffViewProps) {
   const state = useAppState();
+  const canStamp = state.can("stamp");
+  const canRedeem = state.can("redeem");
+  const canAddClient = state.can("add_customers") && state.can("view_customers");
   const reduced = useReducedMotion();
   const business = businessProp ?? state.activeBusiness;
   const locale = state.locale;
   const isRtl = locale === "ar";
   const t = getCopy(locale);
 
-  const [counterMode, setCounterMode] = useState<"dynamic-qr" | "phone">("dynamic-qr");
+  const [counterMode, setCounterMode] = useState<"dynamic-qr" | "phone">(
+    canStamp ? "dynamic-qr" : "phone",
+  );
   const [rotatingToken, setRotatingToken] = useState<string>("");
   const [secondsLeft, setSecondsLeft] = useState<number>(ROTATION_SECONDS);
   const [tokenLoading, setTokenLoading] = useState<boolean>(false);
@@ -348,6 +353,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
             style={{ backgroundColor: "var(--bg-subtle)" }}
             className="inline-flex items-center rounded-full p-1"
           >
+            {canStamp && (
             <button
               type="button"
               onClick={() => setCounterMode("dynamic-qr")}
@@ -367,6 +373,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
               <QrCode className="relative z-10 h-4 w-4" />
               <span className="relative z-10">{isRtl ? "كود فوري" : "Live QR"}</span>
             </button>
+            )}
 
             <button
               type="button"
@@ -557,7 +564,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                     </motion.div>
                   )}
 
-                  {selectedCard.rewardsAvailable > 0 && (
+                  {canRedeem && selectedCard.rewardsAvailable > 0 && (
                     <button
                       type="button"
                       onClick={handleRedeem}
@@ -592,7 +599,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                         : "Have your customer scan the live QR beside you, or add them manually by phone number."}
                     </p>
                   </div>
-                  <Link
+                  {canAddClient && <Link
                     href="/dashboard/customers?add=1"
                     style={{
                       backgroundColor: "var(--accent-soft)",
@@ -602,7 +609,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                   >
                     <UserPlus className="h-4 w-4" />
                     <span>{isRtl ? "إضافة عميل يدوياً" : "Add client manually"}</span>
-                  </Link>
+                  </Link>}
                 </div>
               )}
             </motion.div>
@@ -650,13 +657,13 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                             : "No clients yet"
                           : t.staff.noMatches}
                       </p>
-                      <Link
+                      {canAddClient && <Link
                         href="/dashboard/customers?add=1"
                         className="btn-primary mt-4 inline-flex h-11 px-5 text-sm"
                       >
                         <UserPlus className="h-4 w-4" />
                         <span>{isRtl ? "إضافة عميل جديد" : "Add new client"}</span>
-                      </Link>
+                      </Link>}
                     </div>
                   ) : (
                     matchingCards.map((cardItem) => {
@@ -822,7 +829,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                   </AnimatePresence>
 
                   <div className="mt-7 space-y-3">
-                    <motion.button
+                    {canStamp && <motion.button
                       type="button"
                       whileTap={reduced ? undefined : { scale: 0.97 }}
                       onClick={() => handleAddStamp(false)}
@@ -833,9 +840,9 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                       className="flex h-[58px] w-full cursor-pointer items-center justify-center rounded-full text-lg font-extrabold"
                     >
                       {t.staff.addStamp}
-                    </motion.button>
+                    </motion.button>}
 
-                    {selectedCard.rewardsAvailable > 0 && (
+                    {canRedeem && selectedCard.rewardsAvailable > 0 && (
                       <motion.button
                         type="button"
                         initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}

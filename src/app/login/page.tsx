@@ -12,6 +12,7 @@ import { useAppState } from "@/lib/design-context";
 import { IndustryEmblem } from "@/components/industry-icons";
 import { WalaaMark } from "@/components/walaa-mark";
 import type { BusinessCategory } from "@/lib/types";
+import { isValidStaffUsername, normalizeStaffUsername, staffEmail } from "@/lib/staff";
 
 const CATEGORIES: BusinessCategory[] = [
   "barbershop",
@@ -37,7 +38,9 @@ export default function OwnerLoginPage() {
   const { locale, isLiveSupabase, syncFromSupabase, signOutOwner } = useAppState();
   const isRtl = locale === "ar";
 
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "staff" | "signup">("signin");
+  const [username, setUsername] = useState("");
+  const [staffBlocked, setStaffBlocked] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [ownerName, setOwnerName] = useState("");
@@ -63,6 +66,7 @@ export default function OwnerLoginPage() {
     const { data } = await sb.rpc("owner_get_workspace");
     const profile = data?.profile as
       | {
+          kind?: "owner" | "staff";
           role: string;
           access_expires_at: string | null;
           shop_name: string | null;
@@ -72,6 +76,19 @@ export default function OwnerLoginPage() {
       | undefined;
 
     if (!profile) return false;
+    if (profile.kind === "staff") {
+      const ok = profile.access_expires_at !== null && new Date(profile.access_expires_at).getTime() > Date.now();
+      setPassword("");
+      if (ok) {
+        await syncFromSupabase();
+        setUsername("");
+        router.replace("/dashboard");
+        return true;
+      }
+      await signOutOwner();
+      setStaffBlocked(true);
+      return false;
+    }
     const isAdmin = profile.role === "admin";
     const active =
       isAdmin ||
@@ -130,6 +147,37 @@ export default function OwnerLoginPage() {
             ? "بيانات الدخول غير صحيحة أو الحساب غير مؤكد"
             : authErr.message || "Invalid login credentials",
         );
+        return;
+      }
+      await checkLiveAccessAndRoute();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStaffSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setStaffBlocked(false);
+    const user = normalizeStaffUsername(username);
+    if (!user || !password) {
+      setError(isRtl ? "اكتب اسم المستخدم وكلمة المرور" : "Enter your username and password");
+      return;
+    }
+    if (!isValidStaffUsername(user)) {
+      setError(isRtl ? "اسم المستخدم غلط. اسأل صاحب المحل عليه." : "That username isn't valid. Ask the shop owner for it.");
+      return;
+    }
+    const sb = getBrowserSupabase();
+    if (!sb) {
+      router.push("/dashboard");
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: authErr } = await sb.auth.signInWithPassword({ email: staffEmail(user), password });
+      if (authErr) {
+        setError(isRtl ? "اسم المستخدم أو كلمة المرور غلط" : "Wrong username or password");
         return;
       }
       await checkLiveAccessAndRoute();
@@ -371,7 +419,11 @@ export default function OwnerLoginPage() {
               ? isRtl
                 ? "تسجيل دخول صاحب المحل"
                 : "Business Owner Sign In"
-              : isRtl
+              : mode === "staff"
+                ? isRtl
+                  ? "دخول الموظفين"
+                  : "Staff sign in"
+                : isRtl
                 ? "سجّل محلك في ولاء"
                 : "Register your shop on Walaa"}
           </h1>
@@ -379,17 +431,19 @@ export default function OwnerLoginPage() {
 
         <div
           style={{ backgroundColor: "var(--bg-subtle)" }}
-          className="mt-6 grid grid-cols-2 gap-1 rounded-full p-1"
+          className="mt-6 grid grid-cols-3 gap-1 rounded-full p-1"
         >
-          {(["signin", "signup"] as const).map((tab) => {
+          {(["signin", "staff", "signup"] as const).map((tab) => {
             const active = mode === tab;
             return (
               <button
                 key={tab}
                 type="button"
+                data-testid={`auth-tab-${tab}`}
                 onClick={() => {
                   setMode(tab);
                   setError(null);
+                  setStaffBlocked(false);
                 }}
                 style={{ color: active ? "#FFFFFF" : "var(--ink-muted)" }}
                 className="relative h-10 cursor-pointer rounded-full text-sm font-bold transition-colors"
@@ -405,9 +459,13 @@ export default function OwnerLoginPage() {
                 <span className="relative z-10">
                   {tab === "signin"
                     ? isRtl
-                      ? "تسجيل الدخول"
-                      : "Sign In"
-                    : isRtl
+                      ? "صاحب المحل"
+                      : "Owner"
+                    : tab === "staff"
+                      ? isRtl
+                        ? "موظف"
+                        : "Staff"
+                      : isRtl
                       ? "حساب جديد"
                       : "Create Account"}
                 </span>
@@ -492,6 +550,76 @@ export default function OwnerLoginPage() {
 
               <button type="submit" disabled={busy} className="btn-primary h-13 w-full text-base">
                 <span>{isRtl ? "دخول للوحة التحكم" : "Sign In"}</span>
+                <ArrowRight className="h-5 w-5 rtl:rotate-180" />
+              </button>
+            </motion.form>
+          ) : mode === "staff" ? (
+            <motion.form
+              key="staff"
+              data-testid="staff-login"
+              onSubmit={(e) => void handleStaffSignIn(e)}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={springs.snappy}
+              className="mt-6 space-y-4"
+            >
+              {staffBlocked && (
+                <p
+                  role="alert"
+                  data-testid="staff-blocked"
+                  style={{ backgroundColor: "var(--warning-soft)", color: "var(--warning)" }}
+                  className="rounded-2xl px-4 py-3 text-xs font-bold leading-relaxed"
+                >
+                  {isRtl
+                    ? "حسابك متوقف دلوقتي، أو اشتراك المحل خلص. كلّم صاحب المحل."
+                    : "Your account is switched off, or the shop's subscription ended. Talk to the shop owner."}
+                </p>
+              )}
+              <div>
+                <label htmlFor="li-user" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">
+                  {isRtl ? "اسم المستخدم" : "Username"}
+                </label>
+                <input
+                  id="li-user"
+                  type="text"
+                  dir="ltr"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="field-input h-13 w-full px-4 text-base font-medium"
+                />
+              </div>
+              <div>
+                <label htmlFor="li-staff-pass" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">
+                  {isRtl ? "كلمة المرور" : "Password"}
+                </label>
+                <input
+                  id="li-staff-pass"
+                  type="password"
+                  dir="ltr"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="field-input h-13 w-full px-4 text-base font-medium"
+                />
+                <p style={{ color: "var(--ink-muted)" }} className="mt-2 text-xs font-semibold">
+                  {isRtl ? "صاحب المحل هو اللي بيعمل حسابك وبيغيّر كلمة المرور." : "The shop owner creates your account and resets your password."}
+                </p>
+              </div>
+              {error && (
+                <p
+                  role="alert"
+                  style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+                  className="rounded-2xl px-4 py-3 text-xs font-bold leading-relaxed"
+                >
+                  {error}
+                </p>
+              )}
+              <button type="submit" disabled={busy} className="btn-primary h-13 w-full text-base">
+                <span>{isRtl ? "دخول" : "Sign in"}</span>
                 <ArrowRight className="h-5 w-5 rtl:rotate-180" />
               </button>
             </motion.form>

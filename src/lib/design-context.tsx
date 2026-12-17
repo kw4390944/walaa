@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
+import { ALL_PERMISSIONS } from "./staff";
 import { flushPushQueue } from "./push-client";
 import {
   SAMPLE_ACTIVITY,
@@ -35,6 +36,11 @@ import type {
   OwnerAccount,
   PaymentMethod,
   StaffMember,
+  StaffPermission,
+  StaffRole,
+  TeamList,
+  TeamMember,
+  Viewer,
   StampSource,
 } from "./types";
 
@@ -121,6 +127,22 @@ interface AppStateContextValue {
   getOverview: () => Promise<OverviewData | null>;
   /** Activity timeline page (newest first). */
   getActivity: (opts: { before?: string | null; memberId?: string | null; day?: string | null }) => Promise<ActivityPage | null>;
+  /** Who is signed in (owner or staff) and what they may do */
+  viewer: Viewer;
+  can: (permission: StaffPermission) => boolean;
+  listTeam: () => Promise<TeamList | null>;
+  createStaff: (input: {
+    name: string;
+    username: string;
+    password: string;
+    staffRole: StaffRole;
+    permissions?: Record<StaffPermission, boolean>;
+  }) => Promise<{ ok: true; member: TeamMember } | { ok: false; code: string }>;
+  updateStaff: (
+    memberId: string,
+    patch: { name?: string; staffRole?: StaffRole; permissions?: Record<StaffPermission, boolean>; active?: boolean },
+  ) => Promise<{ ok: true; member: TeamMember } | { ok: false; code: string }>;
+  resetStaffPassword: (memberId: string, password: string) => Promise<{ ok: boolean; code?: string }>;
   updateBusiness: (businessId: string, patch: Partial<Business>) => void;
   registerBusinessDemo: (input: {
     name: string;
@@ -269,6 +291,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [isOwnerAuthenticated, setIsOwnerAuthenticated] = useState(false);
   const [hasActiveAccess, setHasActiveAccess] = useState(!isLiveSupabase);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [viewer, setViewer] = useState<Viewer>({ kind: "owner", name: "", permissions: ALL_PERMISSIONS });
+  const [demoTeam, setDemoTeam] = useState<TeamMember[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cardsPaged, setCardsPaged] = useState(false);
   const [cardsTotal, setCardsTotal] = useState(0);
@@ -439,8 +463,26 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const profile = data.profile as {
         id: string;
         role: string;
+        kind?: "owner" | "staff";
         access_expires_at: string | null;
+        full_name?: string | null;
+        username?: string | null;
+        staff_role?: StaffRole | null;
+        permissions?: Partial<Record<StaffPermission, boolean>> | null;
       };
+      if (profile.kind === "staff") {
+        const perms = { ...ALL_PERMISSIONS };
+        for (const k of Object.keys(perms) as StaffPermission[]) perms[k] = Boolean(profile.permissions?.[k]);
+        setViewer({
+          kind: "staff",
+          name: String(profile.full_name ?? ""),
+          username: profile.username ?? null,
+          staffRole: profile.staff_role ?? null,
+          permissions: perms,
+        });
+      } else {
+        setViewer({ kind: "owner", name: String(profile.full_name ?? ""), permissions: ALL_PERMISSIONS });
+      }
       const isAdmin = profile.role === "admin";
       const active =
         isAdmin ||
@@ -552,6 +594,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setHasActiveAccess(false);
     setIsAdminUser(false);
     setActiveOwnerId(null);
+    setViewer({ kind: "owner", name: "", permissions: ALL_PERMISSIONS });
     if (isLiveSupabase) {
       setBusinesses([]);
       setCustomers([]);
@@ -1414,6 +1457,139 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [isOwnerAuthenticated, staff, activeBusiness, activity, locale],
   );
 
+  const can = useCallback((permission: StaffPermission) => viewer.permissions[permission] === true, [viewer]);
+
+  const mapTeamMember = (raw: Record<string, unknown>): TeamMember => {
+    const perms = { ...ALL_PERMISSIONS };
+    const rp = (raw.permissions ?? {}) as Record<string, unknown>;
+    for (const k of Object.keys(perms) as StaffPermission[]) perms[k] = rp[k] === true;
+    return {
+      id: String(raw.id),
+      name: String(raw.name ?? ""),
+      username: (raw.username as string | null) ?? null,
+      role: raw.role === "owner" ? "owner" : "staff",
+      staffRole: raw.staffRole === "manager" ? "manager" : raw.staffRole === "cashier" ? "cashier" : null,
+      permissions: perms,
+      active: raw.active !== false,
+      hasLogin: Boolean(raw.hasLogin),
+      createdAt: String(raw.createdAt ?? ""),
+      lastActionAt: (raw.lastActionAt as string | null) ?? null,
+      stampsToday: Number(raw.stampsToday ?? 0),
+    };
+  };
+
+  const DEMO_PRESETS: TeamList["presets"] = {
+    cashier: { stamp: true, redeem: true, add_customers: true, view_customers: false, delete_customers: false, send_reminders: false, view_reports: false, edit_settings: false },
+    manager: { ...ALL_PERMISSIONS },
+  };
+
+  const listTeam = useCallback<AppStateContextValue["listTeam"]>(async () => {
+    const sb = getBrowserSupabase();
+    if (sb && isOwnerAuthenticated) {
+      const { data, error } = await sb.rpc("owner_list_staff");
+      if (error || !data) return null;
+      const presets = (data.presets ?? {}) as Record<string, Record<string, boolean>>;
+      return {
+        staff: (Array.isArray(data.staff) ? data.staff : []).map((m: Record<string, unknown>) => mapTeamMember(m)),
+        presets: {
+          cashier: { ...DEMO_PRESETS.cashier, ...(presets.cashier ?? {}) },
+          manager: { ...DEMO_PRESETS.manager, ...(presets.manager ?? {}) },
+        },
+      };
+    }
+    const owner: TeamMember = {
+      id: "demo-owner", name: locale === "ar" ? "صاحب المحل" : "Owner", username: null, role: "owner", staffRole: null,
+      permissions: ALL_PERMISSIONS, active: true, hasLogin: true, createdAt: new Date().toISOString(), lastActionAt: null, stampsToday: 0,
+    };
+    return { staff: [owner, ...demoTeam], presets: DEMO_PRESETS };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOwnerAuthenticated, demoTeam, locale]);
+
+  const staffApi = useCallback(async (body: Record<string, unknown>) => {
+    const sb = getBrowserSupabase();
+    const token = sb ? (await sb.auth.getSession()).data.session?.access_token : null;
+    if (!token) return { ok: false as const, code: "NOT_AUTHENTICATED" };
+    try {
+      const res = await fetch("/api/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; member?: Record<string, unknown> };
+      if (!res.ok || !json.ok) return { ok: false as const, code: json.code ?? "FAILED" };
+      return { ok: true as const, member: json.member };
+    } catch {
+      return { ok: false as const, code: "NETWORK" };
+    }
+  }, []);
+
+  const createStaff = useCallback<AppStateContextValue["createStaff"]>(
+    async (input) => {
+      if (getBrowserSupabase() && isOwnerAuthenticated) {
+        const r = await staffApi({ action: "create", ...input });
+        if (!r.ok) return r;
+        return { ok: true, member: mapTeamMember(r.member ?? {}) };
+      }
+      if (demoTeam.some((m) => m.username === input.username)) return { ok: false, code: "USERNAME_TAKEN" };
+      const member: TeamMember = {
+        id: uniqueId("member"), name: input.name, username: input.username, role: "staff", staffRole: input.staffRole,
+        permissions: input.permissions ?? DEMO_PRESETS[input.staffRole], active: true, hasLogin: true,
+        createdAt: new Date().toISOString(), lastActionAt: null, stampsToday: 0,
+      };
+      setDemoTeam((prev) => [...prev, member]);
+      return { ok: true, member };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isOwnerAuthenticated, staffApi, demoTeam],
+  );
+
+  const updateStaff = useCallback<AppStateContextValue["updateStaff"]>(
+    async (memberId, patch) => {
+      const sb = getBrowserSupabase();
+      if (sb && isOwnerAuthenticated) {
+        const { data, error } = await sb.rpc("owner_update_staff", {
+          p_member_id: memberId,
+          p_name: patch.name ?? null,
+          p_staff_role: patch.staffRole ?? null,
+          p_permissions: patch.permissions ?? null,
+          p_active: patch.active ?? null,
+        });
+        if (error || !data) return { ok: false, code: error?.message.match(/[A-Z_]{6,}/)?.[0] ?? "FAILED" };
+        return { ok: true, member: mapTeamMember(data as Record<string, unknown>) };
+      }
+      let updated: TeamMember | null = null;
+      setDemoTeam((prev) =>
+        prev.map((m) => {
+          if (m.id !== memberId) return m;
+          const role = patch.staffRole ?? m.staffRole ?? "cashier";
+          updated = {
+            ...m,
+            name: patch.name ?? m.name,
+            staffRole: role,
+            permissions: patch.permissions ?? (patch.staffRole && patch.staffRole !== m.staffRole ? DEMO_PRESETS[role] : m.permissions),
+            active: patch.active ?? m.active,
+          };
+          return updated;
+        }),
+      );
+      const found = demoTeam.find((m) => m.id === memberId);
+      return found ? { ok: true, member: updated ?? found } : { ok: false, code: "STAFF_NOT_FOUND" };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isOwnerAuthenticated, demoTeam],
+  );
+
+  const resetStaffPassword = useCallback<AppStateContextValue["resetStaffPassword"]>(
+    async (memberId, password) => {
+      if (getBrowserSupabase() && isOwnerAuthenticated) {
+        const r = await staffApi({ action: "password", memberId, password });
+        return r.ok ? { ok: true } : { ok: false, code: r.code };
+      }
+      return { ok: true };
+    },
+    [isOwnerAuthenticated, staffApi],
+  );
+
   return (
     <AppStateContext.Provider
       value={{
@@ -1456,6 +1632,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         deleteRecentCustomers,
         getOverview,
         getActivity,
+        viewer,
+        can,
+        listTeam,
+        createStaff,
+        updateStaff,
+        resetStaffPassword,
         updateBusiness,
         registerBusinessDemo,
         signUpOwnerPendingDemo,

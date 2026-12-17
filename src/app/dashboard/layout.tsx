@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { Bell, LayoutGrid, LogOut, QrCode, Sparkles, Users } from "lucide-react";
+import { Bell, LayoutGrid, LogOut, QrCode, Sparkles, UserCog, Users } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
@@ -27,6 +27,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     signOutOwner,
     actionError,
     clearActionError,
+    viewer,
+    can,
   } = useAppState();
 
   // The owner's home-screen icon opens the dashboard, not the customer start page
@@ -61,6 +63,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [isLiveSupabase, authReady, isAdminUser, isOwnerAuthenticated, hasActiveAccess, router]);
 
+  // Staff who open a page they may not use go to the first one they may
+  useEffect(() => {
+    if (isLiveSupabase && (!authReady || !hasActiveAccess)) return;
+    const allowed: [string, boolean][] = [
+      ["/dashboard", can("view_reports")],
+      ["/dashboard/stamp", can("stamp") || can("redeem") || can("add_customers")],
+      ["/dashboard/customers", can("view_customers")],
+      ["/dashboard/program", can("edit_settings")],
+      ["/dashboard/reminders", can("send_reminders") || can("edit_settings") || can("view_reports")],
+      ["/dashboard/team", viewer.kind === "owner"],
+    ];
+    const here = allowed.find(([href]) => href === pathname);
+    if (here && !here[1]) {
+      const first = allowed.find(([, ok]) => ok);
+      if (first) router.replace(first[0]);
+    }
+  }, [pathname, can, viewer.kind, isLiveSupabase, authReady, hasActiveAccess, router]);
+
   if (isLiveSupabase && (!authReady || !isOwnerAuthenticated || !hasActiveAccess || isAdminUser || !activeBusiness)) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-sheet)] p-6">
@@ -69,14 +89,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  // Unified 5-tab navigation (exact parity across desktop vertical dock & mobile full-width bottom bar)
+  const isOwner = viewer.kind === "owner";
+  // Same tabs on the desktop sidebar and the phone's bottom bar; staff only see what they may use
   const navItems = [
-    { href: "/dashboard", label: t.dashboard.overview, shortAr: "الرئيسية", shortEn: "Home", icon: LayoutGrid },
-    { href: "/dashboard/stamp", label: t.screens.staff, shortAr: "الختم", shortEn: "Stamp", icon: Sparkles },
-    { href: "/dashboard/customers", label: t.dashboard.customers, shortAr: "العملاء", shortEn: "Clients", icon: Users },
-    { href: "/dashboard/program", label: t.dashboard.program, shortAr: "البرنامج", shortEn: "Card", icon: QrCode },
-    { href: "/dashboard/reminders", label: t.dashboard.reminders, shortAr: "التنبيهات", shortEn: "Alerts", icon: Bell },
-  ];
+    { href: "/dashboard", label: t.dashboard.overview, shortAr: "الرئيسية", shortEn: "Home", icon: LayoutGrid, show: can("view_reports") },
+    { href: "/dashboard/stamp", label: t.screens.staff, shortAr: "الختم", shortEn: "Stamp", icon: Sparkles, show: can("stamp") || can("redeem") || can("add_customers") },
+    { href: "/dashboard/customers", label: t.dashboard.customers, shortAr: "العملاء", shortEn: "Clients", icon: Users, show: can("view_customers") },
+    { href: "/dashboard/program", label: t.dashboard.program, shortAr: "البرنامج", shortEn: "Card", icon: QrCode, show: can("edit_settings") },
+    { href: "/dashboard/reminders", label: t.dashboard.reminders, shortAr: "التنبيهات", shortEn: "Alerts", icon: Bell, show: can("send_reminders") || can("edit_settings") || can("view_reports") },
+    { href: "/dashboard/team", label: locale === "ar" ? "الفريق" : "Team", shortAr: "الفريق", shortEn: "Team", icon: UserCog, show: isOwner },
+  ].filter((n) => n.show);
+  const allowedHere = navItems.some((n) => n.href === pathname);
 
   const signOut = () => {
     void signOutOwner().then(() => router.replace("/login"));
@@ -105,7 +128,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <IndustryEmblem category={activeBusiness.category} className="h-[18px] w-[18px]" />
             </span>
-            <span className="min-w-0 truncate text-sm font-bold">{shopName}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold">{shopName}</span>
+              {!isOwner && (
+                <span data-testid="viewer-name" className="block truncate text-xs font-semibold text-white/60">
+                  {viewer.name}
+                  {viewer.staffRole ? ` · ${locale === "ar" ? (viewer.staffRole === "manager" ? "مدير" : "كاشير") : viewer.staffRole === "manager" ? "Manager" : "Cashier"}` : ""}
+                </span>
+              )}
+            </span>
           </div>
 
           <nav aria-label="Dashboard navigation" className="mt-6 flex flex-col gap-1">
@@ -171,13 +202,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 >
                   <IndustryEmblem category={activeBusiness.category} className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 truncate">{shopName}</span>
+                <span className="min-w-0 truncate">
+                  {shopName}
+                  {!isOwner && viewer.name ? <span className="font-semibold text-[var(--ink-muted)]"> · {viewer.name}</span> : null}
+                </span>
               </div>
 
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              {pathname !== "/dashboard/stamp" && (
+              {pathname !== "/dashboard/stamp" && navItems.some((n) => n.href === "/dashboard/stamp") && (
                 <Link
                   href="/dashboard/stamp"
                   style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-soft-ink)" }}
@@ -227,7 +261,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 animate={{ opacity: 1, y: 0 }}
                 transition={springs.gentle}
               >
-                {children}
+                {allowedHere || !navItems.length ? children : null}
               </motion.div>
             </div>
           </main>
@@ -245,7 +279,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }}
         className="no-print fixed inset-x-0 bottom-0 z-40 border-t px-2 pt-2 backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center gap-1">
+        <div
+          className="mx-auto grid max-w-lg items-center gap-1"
+          style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+        >
           {navItems.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;

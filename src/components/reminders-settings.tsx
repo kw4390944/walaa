@@ -52,12 +52,17 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
     ? renderReminderTemplate(business.reminderMessageAr, business.nameAr)
     : renderReminderTemplate(business.reminderMessage, business.name);
 
+  const canSettings = state.can("edit_settings");
+  const canRemind = state.can("send_reminders");
+  const canReports = state.can("view_reports");
+
   return (
     <div className="space-y-8">
       <h1 className="text-3xl font-bold text-[var(--ink)]">{t.reminders.title}</h1>
 
       <div className="grid gap-7 xl:grid-cols-12 xl:items-start">
         {/* Left: Ultra-Simple Reminder Controls (No Industry Preset Clutter) */}
+        {canSettings && (
         <div className="min-w-0 space-y-5 xl:col-span-7">
           {/* Master Enable Switch */}
           <div
@@ -202,9 +207,11 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
             <span>{savedFlag ? t.dashboard.saved : t.dashboard.saveChanges}</span>
           </button>
         </div>
+        )}
 
-        {/* Right: Matte-Black Phone Lock-Screen Preview + Delivery History */}
-        <div className="min-w-0 space-y-6 xl:col-span-5">
+        {/* Right: phone preview + people to remind */}
+        <div className={cn("min-w-0 space-y-6", canSettings ? "xl:col-span-5" : "xl:col-span-12 xl:max-w-3xl")}>
+          {canSettings && (
           <div
             style={{
               backgroundColor: "var(--dark-card-bg)",
@@ -239,7 +246,10 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
               </div>
             </div>
           </div>
+          )}
 
+          {canRemind && (
+          <>
           <LateRegulars business={business} />
 
           <div data-testid="due-list">
@@ -278,13 +288,16 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
               )}
             </div>
           </div>
-
+          </>
+          )}
         </div>
       </div>
 
-      <div className="max-w-4xl">
-        <ActivityLog />
-      </div>
+      {canReports && (
+        <div className="max-w-4xl">
+          <ActivityLog />
+        </div>
+      )}
     </div>
   );
 }
