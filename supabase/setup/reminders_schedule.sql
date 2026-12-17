@@ -5,19 +5,24 @@
 -- every hour; the app sends reminders for shops whose time is now, plus any
 -- notification still waiting. Works on the Supabase free plan.
 --
--- 1. Database → Extensions: turn on "pg_cron" and "pg_net".
--- 2. Replace YOUR-APP-ADDRESS below with your app's address (e.g. walaa-tau.vercel.app).
--- 3. Run this in the SQL Editor.
+-- Run this whole file once in the SQL Editor. If your app moves to another
+-- address (e.g. a custom domain), change the url below and run it again.
 --
 -- To stop it later:  select cron.unschedule('walaa-hourly-reminders');
 -- ==============================================================================
+
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+
+-- Running it again replaces the old schedule instead of adding a second one
+select cron.unschedule(jobid) from cron.job where jobname = 'walaa-hourly-reminders';
 
 select cron.schedule(
   'walaa-hourly-reminders',
   '2 * * * *',
   $$
     select net.http_post(
-      url := 'https://YOUR-APP-ADDRESS/api/push/flush',
+      url := 'https://walaa-tau.vercel.app/api/push/flush',
       headers := '{"Content-Type": "application/json"}'::jsonb,
       body := '{}'::jsonb
     );
