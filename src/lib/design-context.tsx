@@ -21,6 +21,8 @@ import {
 } from "./domain";
 import type {
   AccessGrantRecord,
+  ActivityEvent,
+  ActivityPage,
   ActivityTransaction,
   Business,
   BusinessCategory,
@@ -29,9 +31,11 @@ import type {
   Locale,
   LoyaltyCardRecord,
   NotificationDeliveryLog,
+  OverviewData,
   OwnerAccount,
   PaymentMethod,
   StaffMember,
+  StampSource,
 } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -113,6 +117,10 @@ interface AppStateContextValue {
   markWhatsappReminded: (cardId: string) => Promise<boolean>;
   /** Count (dryRun) or delete clients who joined in the last `hours` and never got a stamp. */
   deleteRecentCustomers: (hours: number, dryRun: boolean) => Promise<number | null>;
+  /** Today vs. last week, late regulars, one stamp away. */
+  getOverview: () => Promise<OverviewData | null>;
+  /** Activity timeline page (newest first). */
+  getActivity: (opts: { before?: string | null; memberId?: string | null; day?: string | null }) => Promise<ActivityPage | null>;
   updateBusiness: (businessId: string, patch: Partial<Business>) => void;
   registerBusinessDemo: (input: {
     name: string;
@@ -158,6 +166,8 @@ interface AppStateContextValue {
   issueStampDemo: (input: {
     cardId: string;
     staffId?: string;
+    /** How staff found the card: scanned the customer's code or searched */
+    source?: Extract<StampSource, "staff_scan" | "phone">;
   }) => { ok: true; rewardUnlocked: boolean; card: LoyaltyCardRecord } | { ok: false };
   redeemRewardDemo: (input: {
     cardId: string;
@@ -986,6 +996,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const issueStampDemo: AppStateContextValue["issueStampDemo"] = ({
     cardId,
     staffId,
+    source,
   }) => {
     const targetCard = cards.find((c) => c.id === cardId);
     if (!targetCard) return { ok: false };
@@ -1018,7 +1029,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const sb = getBrowserSupabase();
     if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
       void sb
-        .rpc("owner_issue_stamp", { p_card_id: cardId, p_override_cooldown: true })
+        .rpc("owner_issue_stamp", { p_card_id: cardId, p_override_cooldown: true, p_source: source ?? "phone" })
         .then(({ data, error }) => {
           if (error || !data?.ok) {
             reportError(
@@ -1295,6 +1306,114 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [isOwnerAuthenticated, reportError, syncFromSupabase],
   );
 
+  const getOverview = useCallback<AppStateContextValue["getOverview"]>(async () => {
+    const sb = getBrowserSupabase();
+    if (sb && isOwnerAuthenticated) {
+      const { data, error } = await sb.rpc("owner_get_overview");
+      if (error || !data) return null;
+      const late = Array.isArray(data.late) ? (data.late as Record<string, unknown>[]) : [];
+      const almost = Array.isArray(data.almost) ? (data.almost as Record<string, unknown>[]) : [];
+      mergeServerCards([...late, ...almost]);
+      const nums = (o: Record<string, unknown> | undefined) => ({
+        visits: Number(o?.visits ?? 0),
+        stamps: Number(o?.stamps ?? 0),
+        gifts: Number(o?.gifts ?? 0),
+        newClients: Number(o?.newClients ?? 0),
+      });
+      return {
+        today: nums(data.today),
+        lastWeek: nums(data.lastWeek),
+        late: late.map((r) => ({
+          cardId: String(r.id),
+          expectedAt: String(r.expectedAt),
+          usualMinute: r.usualMinute == null ? null : Number(r.usualMinute),
+          usualGapDays: r.usualGapDays == null ? null : Number(r.usualGapDays),
+        })),
+        almost: almost.map((r) => String(r.id)),
+        regulars: Number(data.regulars ?? 0),
+      };
+    }
+    // Demo: build a believable picture from the sample cards
+    const own = cards.filter((c) => c.businessId === activeBusiness.id);
+    const today = own.filter((c) => c.daysSinceLastVisit === 0);
+    const now = Date.now();
+    const late = own
+      .filter((c) => c.daysSinceLastVisit >= 1 && c.daysSinceLastVisit <= 9 && c.totalVisits >= 3)
+      .slice(0, 4)
+      .map((c, i) => ({
+        cardId: c.id,
+        expectedAt: new Date(now - (i + 1) * 5 * 3_600_000).toISOString(),
+        usualMinute: [900, 1110, 600, 780][i % 4],
+        usualGapDays: [1, 7, 3, 14][i % 4],
+      }));
+    return {
+      today: {
+        visits: today.length,
+        stamps: today.length,
+        gifts: Math.min(1, today.length),
+        newClients: own.filter((c) => c.totalVisits <= 1).length,
+      },
+      lastWeek: { visits: Math.max(0, today.length - 1), stamps: Math.max(0, today.length - 1), gifts: 0, newClients: 1 },
+      late,
+      almost: own.filter((c) => c.currentStamps === activeBusiness.stampsRequired - 1).map((c) => c.id),
+      regulars: late.length + 2,
+    };
+  }, [isOwnerAuthenticated, mergeServerCards, cards, activeBusiness]);
+
+  const getActivity = useCallback<AppStateContextValue["getActivity"]>(
+    async ({ before, memberId, day }) => {
+      const sb = getBrowserSupabase();
+      if (sb && isOwnerAuthenticated) {
+        const { data, error } = await sb.rpc("owner_get_activity", {
+          p_before: before ?? null,
+          p_limit: 40,
+          p_member: memberId ?? null,
+          p_day: day ?? null,
+        });
+        if (error || !data) return null;
+        return {
+          events: (Array.isArray(data.events) ? data.events : []) as ActivityEvent[],
+          members: Array.isArray(data.members) ? data.members : [],
+          hasMore: Boolean(data.hasMore),
+        };
+      }
+      // Demo: the sample ledger, spaced out over today
+      if (before) return { events: [], members: [], hasMore: false };
+      const now = Date.now();
+      const owner = { id: "demo-owner", name: isOwnerAuthenticated ? "Owner" : "صاحب المحل", role: "owner" as const, active: true };
+      const team = [owner, ...staff
+        .filter((m) => m.businessId === activeBusiness.id && m.role === "staff")
+        .map((m) => ({ id: m.id, name: locale === "ar" ? m.displayNameAr : m.displayName, role: "staff" as const, active: m.isActive }))];
+      const sources: StampSource[] = ["counter_qr", "staff_scan", "phone"];
+      const events: ActivityEvent[] = activity
+        .filter((a) => a.businessId === activeBusiness.id)
+        .map((a, i) => {
+          const who = team[i % team.length];
+          return {
+            id: a.id,
+            at: new Date(now - (i * 23 + 4) * 60_000).toISOString(),
+            kind: a.type === "reward_redeem" ? ("redeem" as const) : ("stamp" as const),
+            cardId: a.cardId,
+            customerName: locale === "ar" ? a.customerNameAr : a.customerName,
+            phone: a.customerPhoneMasked,
+            memberId: who.id,
+            memberName: who.name,
+            memberRole: who.role,
+            source: a.type === "reward_redeem" ? null : sources[i % sources.length],
+            delta: 1,
+            stampsAfter: a.stampsAfter,
+            notification:
+              a.type === "stamp_add" && i % 2 === 0
+                ? { kind: "stamp_added", status: "sent", title: activeBusiness.nameAr, body: "✓", sentAt: new Date(now - (i * 23 + 4) * 60_000 + 4000).toISOString() }
+                : null,
+          };
+        });
+      const filtered = events.filter((e) => !memberId || e.memberId === memberId);
+      return { events: day ? filtered.filter((e) => e.at.slice(0, 10) === day) : filtered, members: team, hasMore: false };
+    },
+    [isOwnerAuthenticated, staff, activeBusiness, activity, locale],
+  );
+
   return (
     <AppStateContext.Provider
       value={{
@@ -1335,6 +1454,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         findCardByCode,
         markWhatsappReminded,
         deleteRecentCustomers,
+        getOverview,
+        getActivity,
         updateBusiness,
         registerBusinessDemo,
         signUpOwnerPendingDemo,

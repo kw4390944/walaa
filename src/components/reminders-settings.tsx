@@ -9,6 +9,7 @@ import { renderReminderTemplate } from "@/lib/domain";
 import { IndustryEmblem } from "./industry-icons";
 import { NumberField } from "./number-field";
 import { WhatsAppReminderButton } from "./whatsapp-reminder-button";
+import { ActivityLog } from "./activity-log";
 import type { Business } from "@/lib/types";
 
 interface RemindersSettingsProps {
@@ -25,11 +26,6 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
   const [savedFlag, setSavedFlag] = useState(false);
 
   const shopName = isRtl ? business.nameAr : business.name;
-
-  const logs = useMemo(
-    () => state.notificationLogs.filter((l) => l.businessId === business.id),
-    [state.notificationLogs, business.id],
-  );
 
   // Clients away longer than the inactivity window who haven't been reminded yet
   const dueRows = useMemo(() => {
@@ -280,60 +276,11 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
             </div>
           </div>
 
-          <div>
-            <h2 className="mb-3 text-lg font-bold text-[var(--ink)]">{t.reminders.deliveryLog}</h2>
-            <div className="divide-y divide-[var(--border)]">
-              {logs.length === 0 ? (
-                <p style={{ color: "var(--ink-muted)" }} className="py-8 text-center text-sm font-medium">
-                  {isRtl
-                    ? "لم يتم إرسال إشعارات بعد — ستظهر هنا تلقائياً"
-                    : "No alerts sent yet — they will appear here automatically"}
-                </p>
-              ) : (
-              logs.map((log) => {
-                const badgeStyle =
-                  log.status === "sent"
-                    ? { bg: "var(--positive-soft)", fg: "var(--positive)" }
-                    : log.status === "expired"
-                      ? { bg: "var(--warning-soft)", fg: "var(--warning)" }
-                      : { bg: "var(--bg-subtle)", fg: "var(--ink-muted)" };
-                return (
-                  <div key={log.id} className="flex items-center justify-between gap-3 py-3.5">
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-bold text-[var(--ink)]">
-                        {isRtl ? log.customerNameAr : log.customerName}
-                      </p>
-                      <p style={{ color: "var(--ink-muted)" }} className="text-xs font-medium">
-                        {isRtl ? log.sentAtLabelAr : log.sentAtLabel}
-                      </p>
-                    </div>
-                    <span
-                      style={{
-                        backgroundColor: badgeStyle.bg,
-                        color: badgeStyle.fg,
-                      }}
-                      className="shrink-0 rounded-full px-3 py-1 text-xs font-bold"
-                    >
-                      {log.channel === "whatsapp" ? (isRtl ? "واتساب · " : "WhatsApp · ") : ""}
-                      {isRtl
-                        ? log.status === "sent"
-                          ? "تم الإرسال"
-                          : log.status === "expired"
-                            ? "منتهي"
-                            : log.status === "skipped"
-                              ? "مكتوم"
-                              : log.status === "queued" || log.status === "sending"
-                                ? "في الطريق"
-                                : "فشل"
-                        : log.status}
-                    </span>
-                  </div>
-                );
-              })
-              )}
-            </div>
-          </div>
         </div>
+      </div>
+
+      <div className="max-w-4xl">
+        <ActivityLog />
       </div>
     </div>
   );

@@ -1,124 +1,24 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Printer, QrCode, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Gift, History, Printer, QrCode, RefreshCw, Sparkles, UserPlus, Users, X } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { WhatsAppReminderButton } from "@/components/whatsapp-reminder-button";
-import { getBrowserSupabase } from "@/lib/supabase-live";
+import { describeGap, describeLateness, formatDayTime, formatMinuteOfDay } from "@/lib/time-format";
 import { IndustryEmblem } from "./industry-icons";
-import {
-  ClientsOutlineIcon,
-  GiftRewardOutlineIcon,
-  WeeklyVisitsOutlineIcon,
-} from "./stat-icons";
 import { QrCodeSvg } from "./qr-code";
-import type { Business } from "@/lib/types";
+import type { Business, CustomerProfile, DayNumbers, LoyaltyCardRecord, OverviewData } from "@/lib/types";
 
 interface DashboardOverviewProps {
   business?: Business;
 }
 
-interface MonthPoint {
-  labelAr: string;
-  labelEn: string;
-  returningPct: number;
-  deltaPct: number;
-}
-
-/**
- * Business-specific monthly returning customer rates (never noisy 7-day data).
- * Index 0 = 3 months, Index 1 = 6 months (default), Index 2 = 1 year.
- */
-const MONTHLY_BY_BUSINESS: Record<string, Record<number, MonthPoint[]>> = {
-  "biz-barber-club": {
-    0: [
-      { labelAr: "أكتوبر", labelEn: "Oct", returningPct: 58, deltaPct: 9 },
-      { labelAr: "نوفمبر", labelEn: "Nov", returningPct: 68, deltaPct: 10 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 78, deltaPct: 10 },
-    ],
-    1: [
-      { labelAr: "يوليو", labelEn: "Jul", returningPct: 24, deltaPct: 4 },
-      { labelAr: "أغسطس", labelEn: "Aug", returningPct: 36, deltaPct: 12 },
-      { labelAr: "سبتمبر", labelEn: "Sep", returningPct: 47, deltaPct: 11 },
-      { labelAr: "أكتوبر", labelEn: "Oct", returningPct: 58, deltaPct: 11 },
-      { labelAr: "نوفمبر", labelEn: "Nov", returningPct: 68, deltaPct: 10 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 78, deltaPct: 10 },
-    ],
-    2: [
-      { labelAr: "يناير", labelEn: "Jan", returningPct: 14, deltaPct: 3 },
-      { labelAr: "مارس", labelEn: "Mar", returningPct: 26, deltaPct: 12 },
-      { labelAr: "مايو", labelEn: "May", returningPct: 39, deltaPct: 13 },
-      { labelAr: "يوليو", labelEn: "Jul", returningPct: 51, deltaPct: 12 },
-      { labelAr: "سبتمبر", labelEn: "Sep", returningPct: 64, deltaPct: 13 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 78, deltaPct: 14 },
-    ],
-  },
-  "biz-roast-lab": {
-    0: [
-      { labelAr: "أكتوبر", labelEn: "Oct", returningPct: 72, deltaPct: 6 },
-      { labelAr: "نوفمبر", labelEn: "Nov", returningPct: 80, deltaPct: 8 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 86, deltaPct: 6 },
-    ],
-    1: [
-      { labelAr: "يوليو", labelEn: "Jul", returningPct: 42, deltaPct: 5 },
-      { labelAr: "أغسطس", labelEn: "Aug", returningPct: 53, deltaPct: 11 },
-      { labelAr: "سبتمبر", labelEn: "Sep", returningPct: 63, deltaPct: 10 },
-      { labelAr: "أكتوبر", labelEn: "Oct", returningPct: 72, deltaPct: 9 },
-      { labelAr: "نوفمبر", labelEn: "Nov", returningPct: 80, deltaPct: 8 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 86, deltaPct: 6 },
-    ],
-    2: [
-      { labelAr: "يناير", labelEn: "Jan", returningPct: 28, deltaPct: 4 },
-      { labelAr: "مارس", labelEn: "Mar", returningPct: 41, deltaPct: 13 },
-      { labelAr: "مايو", labelEn: "May", returningPct: 55, deltaPct: 14 },
-      { labelAr: "يوليو", labelEn: "Jul", returningPct: 66, deltaPct: 11 },
-      { labelAr: "سبتمبر", labelEn: "Sep", returningPct: 77, deltaPct: 11 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 86, deltaPct: 9 },
-    ],
-  },
-  "biz-shine-auto": {
-    0: [
-      { labelAr: "أكتوبر", labelEn: "Oct", returningPct: 44, deltaPct: 7 },
-      { labelAr: "نوفمبر", labelEn: "Nov", returningPct: 54, deltaPct: 10 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 63, deltaPct: 9 },
-    ],
-    1: [
-      { labelAr: "يوليو", labelEn: "Jul", returningPct: 18, deltaPct: 3 },
-      { labelAr: "أغسطس", labelEn: "Aug", returningPct: 26, deltaPct: 8 },
-      { labelAr: "سبتمبر", labelEn: "Sep", returningPct: 35, deltaPct: 9 },
-      { labelAr: "أكتوبر", labelEn: "Oct", returningPct: 44, deltaPct: 9 },
-      { labelAr: "نوفمبر", labelEn: "Nov", returningPct: 54, deltaPct: 10 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 63, deltaPct: 9 },
-    ],
-    2: [
-      { labelAr: "يناير", labelEn: "Jan", returningPct: 11, deltaPct: 2 },
-      { labelAr: "مارس", labelEn: "Mar", returningPct: 20, deltaPct: 9 },
-      { labelAr: "مايو", labelEn: "May", returningPct: 31, deltaPct: 11 },
-      { labelAr: "يوليو", labelEn: "Jul", returningPct: 42, deltaPct: 11 },
-      { labelAr: "سبتمبر", labelEn: "Sep", returningPct: 53, deltaPct: 11 },
-      { labelAr: "ديسمبر", labelEn: "Dec", returningPct: 63, deltaPct: 10 },
-    ],
-  },
-};
-
-/**
- * Generates a smooth monotone cubic SVG path that never overshoots 0% or 100%.
- */
-function buildSmoothPath(coords: { x: number; y: number }[]) {
-  if (coords.length === 0) return "";
-  if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
-  let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
-  for (let i = 0; i < coords.length - 1; i++) {
-    const p0 = coords[i];
-    const p1 = coords[i + 1];
-    const midX = (p0.x + p1.x) / 2;
-    d += ` C ${midX.toFixed(1)} ${p0.y.toFixed(1)}, ${midX.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-  }
-  return d;
+function customerLabel(cust: CustomerProfile, isRtl: boolean) {
+  return isRtl ? (cust.fullNameAr ?? cust.fullName ?? cust.phoneDisplay) : (cust.fullName ?? cust.phoneDisplay);
 }
 
 export function DashboardOverview({ business: businessProp }: DashboardOverviewProps) {
@@ -128,12 +28,32 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
   const locale = state.locale;
   const isRtl = locale === "ar";
   const t = getCopy(locale);
+  const Forward = isRtl ? ArrowLeft : ArrowRight;
 
-  // Default to 6 Months (index 1)
-  const [periodIdx, setPeriodIdx] = useState(1);
-  const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showAllLate, setShowAllLate] = useState(false);
   const qrCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  const { getOverview } = state;
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await getOverview();
+    setFailed(res === null);
+    if (res) setData(res);
+    setLoading(false);
+  }, [getOverview]);
+
+  // Load once, then refresh every 2 minutes while the page is open
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    void loadRef.current();
+    const timer = window.setInterval(() => void loadRef.current(), 120_000);
+    return () => window.clearInterval(timer);
+  }, [business.id, state.isOwnerAuthenticated]);
 
   useEffect(() => {
     if (!showQrModal) return;
@@ -148,120 +68,23 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
   const shopName = isRtl ? business.nameAr : business.name;
   const rewardTitle = isRtl ? business.rewardTitleAr : business.rewardTitle;
 
-  const businessCards = useMemo(
-    () => state.cards.filter((c) => c.businessId === business.id),
-    [state.cards, business.id],
-  );
+  const cardsById = new Map(state.cards.map((c) => [c.id, c]));
+  const customersById = new Map(state.customers.map((c) => [c.id, c]));
+  const pick = (cardId: string): { card: LoyaltyCardRecord; cust: CustomerProfile } | null => {
+    const card = cardsById.get(cardId);
+    const cust = card ? customersById.get(card.customerId) : undefined;
+    return card && cust ? { card, cust } : null;
+  };
 
-  // Live shops count on the server (big shops only hold a page of clients)
+  // All-time totals (server totals for live shops)
+  const businessCards = state.cards.filter((c) => c.businessId === business.id);
   const totals = state.workspaceTotals;
   const totalCustomers = totals ? totals.clients : businessCards.length;
   const totalVisits = totals ? totals.visits : businessCards.reduce((sum, c) => sum + c.totalVisits, 0);
   const rewardsReady = totals ? totals.giftsReady : businessCards.reduce((sum, c) => sum + c.rewardsAvailable, 0);
-
-  const dueCustomers = useMemo(() => {
-    if (state.dueCardIds) {
-      const byId = new Map(businessCards.map((c) => [c.id, c]));
-      return state.dueCardIds
-        .map((id) => byId.get(id))
-        .filter((c): c is NonNullable<typeof c> => Boolean(c))
-        .slice(0, 8);
-    }
-    return businessCards
-      .filter((c) => c.daysSinceLastVisit >= business.inactivityDays)
-      .sort((a, b) => b.daysSinceLastVisit - a.daysSinceLastVisit);
-  }, [businessCards, business.inactivityDays, state.dueCardIds]);
-
-  const returningCustomers = totals ? totals.returning : businessCards.filter((c) => c.totalVisits >= 2).length;
-  const liveReturningPct =
-    totalCustomers > 0 ? Math.round((returningCustomers / totalCustomers) * 100) : 0;
-
-  const sampleDatasets = MONTHLY_BY_BUSINESS[business.id];
-  const hasHistory = Boolean(sampleDatasets);
-
-  // Live shops: real month-by-month numbers from the stamp ledger (Cairo time)
-  const [liveSeries, setLiveSeries] = useState<MonthPoint[] | null>(null);
-  const visitsSignature = totalVisits;
-  useEffect(() => {
-    if (hasHistory || !state.isLiveSupabase || !state.isOwnerAuthenticated) return;
-    const sb = getBrowserSupabase();
-    if (!sb) return;
-    let cancelled = false;
-    const months = [3, 6, 12][periodIdx] ?? 6;
-    void sb.rpc("owner_get_monthly_stats", { p_months: months }).then(({ data, error }) => {
-      if (cancelled || error || !Array.isArray(data)) return;
-      const rows = data as { month: string; visitors: number; returning: number }[];
-      let prev = 0;
-      const mapped: MonthPoint[] = rows.map((row) => {
-        const [y, m] = row.month.split("-").map(Number);
-        const d = new Date(Date.UTC(y, (m || 1) - 1, 15));
-        const pct = row.visitors > 0 ? Math.round((row.returning / row.visitors) * 100) : 0;
-        const point = {
-          labelAr: d.toLocaleDateString("ar-EG", { month: "long", timeZone: "UTC" }),
-          labelEn: `${d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}${months === 12 ? ` ${String(y).slice(2)}` : ""}`,
-          returningPct: pct,
-          deltaPct: pct - prev,
-        };
-        prev = pct;
-        return point;
-      });
-      // A year reads better as every other month on a phone
-      setLiveSeries(months === 12 ? mapped.filter((_, i) => i % 2 === 1) : mapped);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hasHistory, state.isLiveSupabase, state.isOwnerAuthenticated, periodIdx, visitsSignature]);
-  const baseDataset =
-    sampleDatasets?.[periodIdx] ??
-    MONTHLY_BY_BUSINESS["biz-barber-club"][periodIdx] ??
-    MONTHLY_BY_BUSINESS["biz-barber-club"][1];
-
-  const points = sampleDatasets
-    ? baseDataset
-    : liveSeries && liveSeries.length > 0
-      ? liveSeries
-      : baseDataset.map((p, idx) =>
-        idx === baseDataset.length - 1
-          ? { ...p, returningPct: liveReturningPct, deltaPct: liveReturningPct }
-          : { ...p, returningPct: 0, deltaPct: 0 },
-      );
-  const resolvedIdx =
-    activeIdx !== null && activeIdx < points.length ? activeIdx : points.length - 1;
-  const focusedPoint = points[resolvedIdx];
-
-  // True 0% -> 100% chart coordinate system (bottom baseline y=156, top 100% y=16)
-  const chartW = 540;
-  const chartH = 172;
-  const padLeft = isRtl ? 20 : 42;
-  const padRight = isRtl ? 42 : 20;
-  const plotTop = 16;
-  const plotBottom = 156; // 0% baseline floor
-  const plotH = plotBottom - plotTop;
-  const plotW = chartW - padLeft - padRight;
-
-  const coords = useMemo(() => {
-    const count = points.length;
-    return points.map((pt, i) => {
-      const ratio = count === 1 ? 0.5 : i / (count - 1);
-      // Chronological direction: RTL flows right -> left, LTR flows left -> right
-      const x = isRtl ? padLeft + plotW * (1 - ratio) : padLeft + plotW * ratio;
-      const y = plotBottom - (pt.returningPct / 100) * plotH;
-      return { x, y, pt, index: i };
-    });
-  }, [points, isRtl, padLeft, plotW, plotBottom, plotH]);
-
-  const linePath = useMemo(() => buildSmoothPath(coords), [coords]);
-  const areaPath = useMemo(() => {
-    if (coords.length === 0) return "";
-    const first = coords[0];
-    const last = coords[coords.length - 1];
-    return `${linePath} L ${last.x.toFixed(1)} ${plotBottom} L ${first.x.toFixed(1)} ${plotBottom} Z`;
-  }, [coords, linePath, plotBottom]);
-
-  const activeCoord = coords[resolvedIdx] ?? coords[coords.length - 1];
-  const yAxisX = isRtl ? chartW - 4 : 4;
-  const yAxisAnchor = isRtl ? "end" : "start";
+  const awayCount = state.dueCardIds
+    ? state.dueCardIds.length
+    : businessCards.filter((c) => c.daysSinceLastVisit >= business.inactivityDays).length;
 
   const appOrigin =
     typeof window !== "undefined"
@@ -269,490 +92,271 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
       : process.env.NEXT_PUBLIC_APP_URL || "https://walaa-tau.vercel.app";
   const enrollmentUrl = `${appOrigin}/join/${business.slug}`;
 
+  const todayLabel = new Date().toLocaleDateString(isRtl ? "ar-EG" : "en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Africa/Cairo",
+  });
+
+  const tiles: { key: keyof DayNumbers; label: string; icon: React.ReactNode; bg: string; ink: string }[] = [
+    { key: "visits", label: isRtl ? "زيارات" : "Visits", icon: <Users className="h-5 w-5" />, bg: "var(--tile-mint)", ink: "var(--tile-mint-ink)" },
+    { key: "newClients", label: isRtl ? "عملاء جداد" : "New clients", icon: <UserPlus className="h-5 w-5" />, bg: "var(--tile-lavender)", ink: "var(--tile-lavender-ink)" },
+    { key: "stamps", label: isRtl ? "أختام" : "Stamps", icon: <Sparkles className="h-5 w-5" />, bg: "var(--tile-sky)", ink: "var(--ink)" },
+    { key: "gifts", label: isRtl ? "هدايا اتسلمت" : "Gifts given", icon: <Gift className="h-5 w-5" />, bg: "var(--tile-cream)", ink: "var(--tile-cream-ink)" },
+  ];
+
+  const late = (data?.late ?? []).map((l) => ({ ...l, ...pick(l.cardId) })).filter((l) => l.card && l.cust);
+  const almost = (data?.almost ?? []).map((id) => pick(id)).filter((x): x is NonNullable<typeof x> => x !== null);
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-bold text-[var(--ink)]">{t.dashboard.overview}</h1>
-
-      {/* =====================================================================
-          COHESIVE BENTO GRID
-          Mobile/Tablet (<xl): Graph (top) -> 3 Compact Squares -> Client Ready? -> Due Customers
-          Desktop (xl+):       Graph (7 cols, 2 rows flush) beside [3 Compact Squares + Client Ready?] (5 cols),
-                               followed cleanly by Due Customers below.
-          ===================================================================== */}
-      <div className="grid gap-5 xl:grid-cols-12">
-        {/* 1. Monthly Returning Rate Trend Card (0% Floor -> 100% Ceiling) */}
-        <section
-          style={{
-            backgroundColor: "var(--tile-sky)",
-            borderRadius: "var(--radius-tile)",
-          }}
-          className="flex min-w-0 flex-col justify-between p-4 sm:p-6 xl:col-span-7 xl:col-start-1 xl:row-span-2 xl:row-start-1"
-        >
-            {/* Locked Header Row: Title + Period Switcher NEVER shift when selecting months */}
-            <div className="flex items-center justify-between gap-2">
-              <p style={{ color: "var(--ink-secondary)" }} className="text-sm font-bold">
-                {t.dashboard.returningTitle}
-              </p>
-
-              {/* Monthly Period Switcher (3M / 6M / 1Y) */}
-              <div
-                style={{
-                  backgroundColor: "color-mix(in srgb, var(--bg-sheet) 72%, transparent)",
-                }}
-                className="flex shrink-0 items-center gap-0.5 rounded-full p-1"
-              >
-                {t.dashboard.periods.map((label, idx) => {
-                  const active = idx === periodIdx;
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => {
-                        setPeriodIdx(idx);
-                        setActiveIdx(null);
-                      }}
-                      style={{
-                        color: active ? "var(--ink)" : "var(--ink-muted)",
-                      }}
-                      className="relative cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold transition-colors sm:px-3"
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="retention-period-pill"
-                          transition={springs.pill}
-                          style={{ backgroundColor: "var(--bg-sheet)" }}
-                          className="absolute inset-0 rounded-full shadow-xs"
-                        />
-                      )}
-                      <span className="relative z-10">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Dedicated Metric Row: Fixed height, zero layout shift across any month name */}
-            <div className="mt-2 flex min-h-[38px] items-baseline gap-2.5">
-              <span className="tnum text-4xl font-extrabold leading-none text-[var(--ink)]">
-                {focusedPoint.returningPct}%
-              </span>
-              <span
-                style={{ color: "var(--ink-secondary)" }}
-                className="text-sm font-bold"
-              >
-                {isRtl ? focusedPoint.labelAr : focusedPoint.labelEn}
-              </span>
-              {focusedPoint.deltaPct > 0 && (
-                <span
-                  dir="ltr"
-                  style={{ color: "var(--positive)" }}
-                  className="bidi-ltr tnum text-xs font-bold"
-                >
-                  +{focusedPoint.deltaPct}%
-                </span>
-              )}
-            </div>
-
-            {/* Honest Bottom-Up Monthly Area Curve (Anchored to 0% Floor) */}
-            <div className="mt-5">
-              <svg
-                viewBox={`0 0 ${chartW} ${chartH}`}
-                className="h-44 w-full overflow-visible sm:h-48"
-                role="img"
-                aria-label={t.dashboard.returningTitle}
-              >
-                <defs>
-                  <linearGradient id="walaa-retention-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-stroke)" stopOpacity="0.22" />
-                    <stop offset="100%" stopColor="var(--chart-stroke)" stopOpacity="0.01" />
-                  </linearGradient>
-                </defs>
-
-                {/* Horizontal 100%, 50%, and solid 0% baseline floor */}
-                {[
-                  { pct: 100, y: plotTop, dashed: true },
-                  { pct: 50, y: plotTop + plotH / 2, dashed: true },
-                  { pct: 0, y: plotBottom, dashed: false },
-                ].map((line) => (
-                  <g key={line.pct}>
-                    <line
-                      x1={padLeft}
-                      x2={chartW - padRight}
-                      y1={line.y}
-                      y2={line.y}
-                      stroke="var(--chart-grid)"
-                      strokeWidth={line.dashed ? "1" : "1.5"}
-                      strokeDasharray={line.dashed ? "4 5" : undefined}
-                    />
-                    <text
-                      x={yAxisX}
-                      y={line.y + 3.5}
-                      textAnchor={yAxisAnchor}
-                      fill="var(--ink-muted)"
-                      fontSize="12"
-                      fontWeight="600"
-                      className="tnum select-none"
-                    >
-                      {line.pct}%
-                    </text>
-                  </g>
-                ))}
-
-                {/* Soft area under curve down to 0% floor */}
-                <motion.path
-                  key={`area-${periodIdx}-${locale}`}
-                  d={areaPath}
-                  fill="url(#walaa-retention-fill)"
-                  initial={reduced ? false : { opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.35 }}
-                />
-
-                {/* Smooth rising trend curve */}
-                <motion.path
-                  key={`line-${periodIdx}-${locale}`}
-                  d={linePath}
-                  fill="none"
-                  stroke="var(--chart-stroke)"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={reduced ? false : { pathLength: 0, opacity: 0.4 }}
-                  animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                />
-
-                {/* Vertical baseline guide & precision hollow ring on the selected month */}
-                {activeCoord && (
-                  <g>
-                    <line
-                      x1={activeCoord.x}
-                      x2={activeCoord.x}
-                      y1={activeCoord.y + 6}
-                      y2={plotBottom}
-                      stroke="var(--ink)"
-                      strokeOpacity="0.22"
-                      strokeWidth="1.5"
-                      strokeDasharray="3 4"
-                    />
-                    <circle
-                      cx={activeCoord.x}
-                      cy={activeCoord.y}
-                      r="5.5"
-                      fill="var(--bg-sheet)"
-                      stroke="var(--ink)"
-                      strokeWidth="2.6"
-                    />
-                  </g>
-                )}
-
-                {/* Subtle baseline ticks & full-height interactive hover/tap targets */}
-                {coords.map((c) => {
-                  const colW = plotW / Math.max(coords.length, 1);
-                  return (
-                    <g key={`hit-${c.pt.labelEn}`}>
-                      <line
-                        x1={c.x}
-                        x2={c.x}
-                        y1={plotBottom}
-                        y2={plotBottom + 5}
-                        stroke="var(--chart-grid)"
-                        strokeWidth="1.5"
-                      />
-                      <rect
-                        x={c.x - colW / 2}
-                        y={plotTop - 8}
-                        width={colW}
-                        height={plotH + 22}
-                        fill="transparent"
-                        className="cursor-pointer"
-                        onMouseEnter={() => setActiveIdx(c.index)}
-                        onClick={() => setActiveIdx(c.index)}
-                      />
-                    </g>
-                  );
-                })}
-              </svg>
-
-              {/* Interactive Monthly X-Axis Labels */}
-              <div
-                className="mt-1 grid items-center gap-0.5 sm:gap-1"
-                style={{
-                  gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))`,
-                  paddingInlineStart: "16px",
-                }}
-              >
-                {points.map((pt, idx) => {
-                  const selected = idx === resolvedIdx;
-                  return (
-                    <button
-                      key={`${periodIdx}-${pt.labelEn}`}
-                      type="button"
-                      onClick={() => setActiveIdx(idx)}
-                      onMouseEnter={() => setActiveIdx(idx)}
-                      style={{
-                        color: selected ? "var(--ink)" : "var(--ink-muted)",
-                      }}
-                      className="cursor-pointer truncate py-1 text-center text-[10px] font-bold transition-colors sm:text-xs"
-                    >
-                      {isRtl ? pt.labelAr : pt.labelEn}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
-
-        {/* 2. 3 Compact Pastel Squares Side-by-Side (Always 3 Columns, Zero Wasted Space) */}
-        <div className="grid min-w-0 grid-cols-3 gap-2.5 sm:gap-3 xl:col-span-5 xl:col-start-8 xl:row-start-1">
-          {/* Square 1: Lavender — Clients */}
-          <div
-            style={{
-              backgroundColor: "var(--tile-lavender)",
-              borderRadius: "20px",
-            }}
-            className="flex min-w-0 flex-col justify-between gap-3 p-3.5 sm:p-4"
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span style={{ color: "var(--tile-lavender-ink)" }} className="shrink-0">
-                <ClientsOutlineIcon className="h-6 w-6 sm:h-7 sm:w-7" />
-              </span>
-              {hasHistory && (
-                <span
-                  dir="ltr"
-                  style={{ color: "var(--positive)" }}
-                  className="bidi-ltr tnum text-[11px] font-bold"
-                >
-                  +12%
-                </span>
-              )}
-            </div>
-            <div>
-              <p className="tnum text-2xl font-extrabold leading-none text-[var(--ink)] sm:text-[28px]">
-                {totalCustomers}
-              </p>
-              <p
-                style={{ color: "var(--ink-secondary)" }}
-                className="mt-1 truncate text-xs font-bold sm:text-[13px]"
-              >
-                {t.dashboard.tileCustomers}
-              </p>
-            </div>
-          </div>
-
-          {/* Square 2: Mint — Visits */}
-          <div
-            style={{
-              backgroundColor: "var(--tile-mint)",
-              borderRadius: "20px",
-            }}
-            className="flex min-w-0 flex-col justify-between gap-3 p-3.5 sm:p-4"
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span style={{ color: "var(--tile-mint-ink)" }} className="shrink-0">
-                <WeeklyVisitsOutlineIcon className="h-6 w-6 sm:h-7 sm:w-7" />
-              </span>
-              {hasHistory && (
-                <span
-                  dir="ltr"
-                  style={{ color: "var(--positive)" }}
-                  className="bidi-ltr tnum text-[11px] font-bold"
-                >
-                  +18%
-                </span>
-              )}
-            </div>
-            <div>
-              <p className="tnum text-2xl font-extrabold leading-none text-[var(--ink)] sm:text-[28px]">
-                {totalVisits}
-              </p>
-              <p
-                style={{ color: "var(--ink-secondary)" }}
-                className="mt-1 truncate text-xs font-bold sm:text-[13px]"
-              >
-                {t.dashboard.tileVisits}
-              </p>
-            </div>
-          </div>
-
-          {/* Square 3: Buttercream — Gifts */}
-          <div
-            style={{
-              backgroundColor: "var(--tile-cream)",
-              borderRadius: "20px",
-            }}
-            className="flex min-w-0 flex-col justify-between gap-3 p-3.5 sm:p-4"
-          >
-            <div className="flex items-center justify-between gap-1">
-              <span style={{ color: "var(--tile-cream-ink)" }} className="shrink-0">
-                <GiftRewardOutlineIcon className="h-6 w-6 sm:h-7 sm:w-7" />
-              </span>
-              <span
-                dir="ltr"
-                style={{ color: "var(--ink-secondary)" }}
-                className="bidi-ltr tnum text-[11px] font-bold"
-              >
-                {business.stampsRequired}/{business.stampsRequired}
-              </span>
-            </div>
-            <div>
-              <p className="tnum text-2xl font-extrabold leading-none text-[var(--ink)] sm:text-[28px]">
-                {rewardsReady}
-              </p>
-              <p
-                style={{ color: "var(--ink-secondary)" }}
-                className="mt-1 truncate text-xs font-bold sm:text-[13px]"
-              >
-                {t.dashboard.tileRewards}
-              </p>
-            </div>
-          </div>
+    <div className="space-y-6" data-testid="overview">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold text-[var(--ink)]">{t.dashboard.overview}</h1>
+          <p style={{ color: "var(--ink-muted)" }} className="mt-1 text-sm font-semibold">
+            {todayLabel}
+          </p>
         </div>
-
-        {/* 3. Matte-Black Spotlight Action Card ("عميلك جاهز؟") */}
-        <section
-          style={{
-            backgroundColor: "var(--dark-card-bg)",
-            color: "var(--dark-card-ink)",
-            borderRadius: "var(--radius-tile)",
-          }}
-          className="relative flex min-w-0 flex-col justify-between overflow-hidden p-5 sm:p-6 xl:col-span-5 xl:col-start-8 xl:row-start-2"
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="btn-secondary h-10 px-4 text-sm"
+          aria-label={isRtl ? "تحديث" : "Refresh"}
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -end-4 -top-4 opacity-10"
-          >
-            <IndustryEmblem category={business.category} className="h-28 w-28" />
-          </div>
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <span>{isRtl ? "تحديث" : "Refresh"}</span>
+        </button>
+      </div>
 
-          <div className="relative z-10">
-            <h2 className="text-xl font-bold leading-snug sm:text-2xl">
-              {t.dashboard.quickActionTitle}
+      {failed && !data && (
+        <p role="alert" style={{ backgroundColor: "var(--warning-soft)", color: "var(--warning)" }} className="rounded-2xl px-4 py-3 text-sm font-bold">
+          {isRtl ? "ماقدرناش نجيب أرقام النهارده — اتأكد من النت ودوس تحديث" : "Couldn't load today's numbers — check your connection and refresh"}
+        </p>
+      )}
+
+      {/* ---------------- Today ---------------- */}
+      <section aria-labelledby="today-title">
+        <div className="mb-3 flex items-baseline justify-between gap-2">
+          <h2 id="today-title" className="text-xl font-bold text-[var(--ink)]">
+            {isRtl ? "النهارده" : "Today"}
+          </h2>
+          <span style={{ color: "var(--ink-muted)" }} className="text-xs font-semibold">
+            {isRtl ? "مقارنة بنفس اليوم الأسبوع اللي فات لحد نفس الساعة" : "vs. the same day last week, up to this time"}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="today-tiles">
+          {tiles.map((tile) => {
+            const now = data?.today[tile.key] ?? 0;
+            const before = data?.lastWeek[tile.key] ?? 0;
+            const diff = now - before;
+            const diffColor = diff > 0 ? "var(--positive)" : diff < 0 ? "var(--danger)" : "var(--ink-muted)";
+            return (
+              <div
+                key={tile.key}
+                style={{ backgroundColor: tile.bg, borderRadius: "20px" }}
+                className="flex min-w-0 flex-col gap-3 p-4"
+                data-testid={`today-${tile.key}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: tile.ink }}>{tile.icon}</span>
+                  {data && (
+                    <span dir="ltr" style={{ color: diffColor }} className="bidi-ltr tnum text-xs font-bold">
+                      {diff > 0 ? `+${diff}` : diff < 0 ? `−${Math.abs(diff)}` : "="}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <p className="tnum text-3xl font-extrabold leading-none text-[var(--ink)]">
+                    {data ? now : "–"}
+                  </p>
+                  <p style={{ color: "var(--ink-secondary)" }} className="mt-1 truncate text-sm font-bold">
+                    {tile.label}
+                  </p>
+                  <p style={{ color: "var(--ink-muted)" }} className="mt-0.5 truncate text-xs font-semibold">
+                    {isRtl ? `الأسبوع اللي فات: ${before}` : `Last week: ${before}`}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-12">
+        {/* ---------------- Late regulars ---------------- */}
+        <section className="min-w-0 xl:col-span-7" aria-labelledby="late-title" data-testid="late-list">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h2 id="late-title" className="flex items-center gap-2 text-xl font-bold text-[var(--ink)]">
+              <Clock className="h-5 w-5" />
+              {isRtl ? "مين اتأخر عن ميعاده" : "Late for their usual visit"}
+              <span style={{ color: "var(--ink-muted)" }} className="tnum text-sm">({late.length})</span>
             </h2>
-            <p
-              style={{ color: "var(--dark-card-muted)" }}
-              className="mt-1.5 text-sm font-medium sm:text-base"
-            >
-              {shopName} · {business.stampsRequired} {t.card.visits} = {rewardTitle}
-            </p>
           </div>
+          <p style={{ color: "var(--ink-muted)" }} className="mb-3 text-xs font-medium leading-relaxed">
+            {isRtl
+              ? "عملاء منتظمين فاتهم ميعادهم المعتاد بأكتر من نص ساعة. بنعرف ميعاد كل عميل بعد ٣ زيارات منتظمة."
+              : "Regulars who missed their usual time by 30+ minutes. We learn a client's routine after 3 steady visits."}
+          </p>
 
-          <div className="relative z-10 mt-6 flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/dashboard/stamp"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                color: "var(--accent-soft-ink)",
-              }}
-              className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold transition-transform hover:scale-[1.02] active:scale-[0.98] sm:h-12 sm:px-6 sm:text-base"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>{t.dashboard.quickActionCta}</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setShowQrModal(true)}
-              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-white/12 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20 sm:h-12 sm:px-5"
-            >
-              <QrCode className="h-4 w-4" />
-              <span>{t.dashboard.printQrPoster}</span>
-            </button>
-          </div>
-        </section>
-
-        {/* 4. Customers Due for Reminder */}
-        <section className="min-w-0 pt-2 xl:col-span-12">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-xl font-bold text-[var(--ink)]">{t.dashboard.dueForReminder}</h2>
-            <Link
-              href="/dashboard/reminders"
-              style={{ color: "var(--ink-secondary)" }}
-              className="text-sm font-bold hover:text-[var(--ink)]"
-            >
-              {t.dashboard.reminders}
-            </Link>
-          </div>
-
-          <div className="divide-y divide-[var(--border)]">
-            {dueCustomers.length === 0 ? (
-              <p style={{ color: "var(--ink-muted)" }} className="py-10 text-center text-base">
-                {isRtl ? "كل العملاء زاروك مؤخراً" : "All regulars visited recently"}
+          <div style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }} className="divide-y divide-[var(--border)] px-4">
+            {late.length === 0 ? (
+              <p style={{ color: "var(--ink-muted)" }} className="py-10 text-center text-sm font-semibold">
+                {data && data.regulars > 0
+                  ? isRtl
+                    ? `كل العملاء المنتظمين (${data.regulars}) جم في ميعادهم 👌`
+                    : `All ${data.regulars} regulars are on time 👌`
+                  : isRtl
+                    ? "لسه مفيش عملاء ليهم ميعاد ثابت. هيظهروا هنا بعد كام زيارة."
+                    : "No regulars with a set routine yet. They'll show up after a few visits."}
               </p>
             ) : (
-              dueCustomers.map((cardItem) => {
-                const cust = state.customers.find((c) => c.id === cardItem.customerId);
-                if (!cust) return null;
-                const displayName = isRtl
-                  ? (cust.fullNameAr ?? cust.fullName ?? cust.phoneDisplay)
-                  : (cust.fullName ?? cust.phoneDisplay);
-                const initials = displayName.slice(0, 2);
-
-                const statusLabel =
-                  cardItem.reminderStatus === "sent"
-                    ? t.dashboard.statusSent
-                    : cardItem.reminderStatus === "muted"
-                      ? t.dashboard.statusMuted
-                      : t.dashboard.statusDue;
-
-                const statusColors =
-                  cardItem.reminderStatus === "sent"
-                    ? { bg: "var(--positive-soft)", fg: "var(--positive)" }
-                    : cardItem.reminderStatus === "muted"
-                      ? { bg: "var(--bg-subtle)", fg: "var(--ink-muted)" }
-                      : { bg: "var(--warning-soft)", fg: "var(--warning)" };
-
+              (showAllLate ? late : late.slice(0, 6)).map((l) => {
+                const { card, cust } = l as { card: LoyaltyCardRecord; cust: CustomerProfile };
+                const name = customerLabel(cust, isRtl);
+                const habit = [describeGap(l.usualGapDays, locale), l.usualMinute != null ? (isRtl ? `حوالي ${formatMinuteOfDay(l.usualMinute, locale)}` : `around ${formatMinuteOfDay(l.usualMinute, locale)}`) : ""]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
-                  <div
-                    key={cardItem.id}
-                    className="flex items-center justify-between gap-4 py-3.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <span
-                        style={{
-                          backgroundColor: "var(--bg-dock)",
-                          color: "#FFFFFF",
-                        }}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold"
-                      >
-                        {initials}
+                  <div key={card.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span style={{ backgroundColor: "var(--bg-dock)", color: "#FFFFFF" }} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold">
+                        {name.slice(0, 2)}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-base font-bold text-[var(--ink)]">
-                          {displayName}
-                        </p>
-                        <p style={{ color: "var(--ink-muted)" }} className="text-sm">
-                          {t.dashboard.daysAgo.replace("{n}", String(cardItem.daysSinceLastVisit))}
+                        <p className="truncate text-base font-bold text-[var(--ink)]">{name}</p>
+                        <p style={{ color: "var(--ink-muted)" }} className="truncate text-xs font-semibold">
+                          {isRtl ? `بييجي ${habit}` : `Comes ${habit}`}
                         </p>
                       </div>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-3">
-                      <span className="tnum text-sm font-bold text-[var(--ink)]">
-                        {isRtl
-                          ? `${cardItem.currentStamps} من ${business.stampsRequired}`
-                          : `${cardItem.currentStamps} / ${business.stampsRequired}`}
-                      </span>
-                      {cardItem.reminderStatus === "due" ? (
-                        <WhatsAppReminderButton business={business} card={cardItem} customer={cust} compact />
-                      ) : (
-                        <span
-                          style={{
-                            backgroundColor: statusColors.bg,
-                            color: statusColors.fg,
-                          }}
-                          className="rounded-full px-3 py-1 text-xs font-bold"
-                        >
-                          {statusLabel}
-                        </span>
-                      )}
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <div className="text-end">
+                        <p style={{ color: "var(--warning)" }} className="text-xs font-bold">
+                          {describeLateness(l.expectedAt, locale)}
+                        </p>
+                        <p style={{ color: "var(--ink-muted)" }} className="text-[11px] font-semibold">
+                          {isRtl ? "كان متوقع " : "Expected "}
+                          {formatDayTime(l.expectedAt, locale)}
+                        </p>
+                      </div>
+                      <WhatsAppReminderButton business={business} card={card} customer={cust} compact />
                     </div>
                   </div>
                 );
               })
             )}
           </div>
+
+          {late.length > 6 && (
+            <button
+              type="button"
+              data-testid="late-toggle"
+              onClick={() => setShowAllLate((v) => !v)}
+              className="mt-2 w-full rounded-xl py-2 text-sm font-bold text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+            >
+              {showAllLate
+                ? isRtl ? "اعرض أقل" : "Show less"
+                : isRtl ? `اعرض الكل (${late.length})` : `Show all (${late.length})`}
+            </button>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Link href="/dashboard/reminders" className="btn-secondary h-10 px-4 text-sm">
+              <span>
+                {isRtl ? `غايبين من أكتر من ${business.inactivityDays} يوم: ${awayCount}` : `Away ${business.inactivityDays}+ days: ${awayCount}`}
+              </span>
+              <Forward className="h-4 w-4" />
+            </Link>
+            <Link href="/dashboard/reminders#activity" className="btn-secondary h-10 px-4 text-sm" data-testid="open-activity">
+              <History className="h-4 w-4" />
+              <span>{isRtl ? "سجل النشاط" : "Activity log"}</span>
+            </Link>
+          </div>
         </section>
+
+        <div className="min-w-0 space-y-6 xl:col-span-5">
+          {/* ---------------- Quick action ---------------- */}
+          <section
+            style={{ backgroundColor: "var(--dark-card-bg)", color: "var(--dark-card-ink)", borderRadius: "var(--radius-tile)" }}
+            className="relative overflow-hidden p-5 sm:p-6"
+          >
+            <div aria-hidden="true" className="pointer-events-none absolute -end-4 -top-4 opacity-10">
+              <IndustryEmblem category={business.category} className="h-28 w-28" />
+            </div>
+            <div className="relative z-10">
+              <h2 className="text-xl font-bold leading-snug sm:text-2xl">{t.dashboard.quickActionTitle}</h2>
+              <p style={{ color: "var(--dark-card-muted)" }} className="mt-1.5 text-sm font-medium">
+                {shopName} · {business.stampsRequired} {t.card.visits} = {rewardTitle}
+              </p>
+            </div>
+            <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/dashboard/stamp"
+                style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-soft-ink)" }}
+                className="inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold transition-transform hover:scale-[1.02] active:scale-[0.98]"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>{t.dashboard.quickActionCta}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-white/12 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+              >
+                <QrCode className="h-4 w-4" />
+                <span>{t.dashboard.printQrPoster}</span>
+              </button>
+            </div>
+            <div className="relative z-10 mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4 text-center" data-testid="all-time">
+              {[
+                { n: totalCustomers, label: isRtl ? "كل العملاء" : "All clients" },
+                { n: totalVisits, label: isRtl ? "كل الزيارات" : "All visits" },
+                { n: rewardsReady, label: isRtl ? "هدايا مستنية" : "Gifts waiting" },
+              ].map((x) => (
+                <div key={x.label}>
+                  <p className="tnum text-xl font-extrabold">{x.n}</p>
+                  <p style={{ color: "var(--dark-card-muted)" }} className="text-[11px] font-semibold">{x.label}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* ---------------- One stamp away ---------------- */}
+          <section aria-labelledby="almost-title" data-testid="almost-list">
+            <h2 id="almost-title" className="mb-1 flex items-center gap-2 text-lg font-bold text-[var(--ink)]">
+              <Gift className="h-5 w-5" />
+              {isRtl ? "فاضله ختم على الهدية" : "One stamp from a gift"}
+              <span style={{ color: "var(--ink-muted)" }} className="tnum text-sm">({almost.length})</span>
+            </h2>
+            <p style={{ color: "var(--ink-muted)" }} className="mb-3 text-xs font-medium">
+              {isRtl ? "فكّرهم إن الزيارة الجاية عليها هدية." : "Remind them their next visit earns a gift."}
+            </p>
+            <div style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }} className="divide-y divide-[var(--border)] px-4">
+              {almost.length === 0 ? (
+                <p style={{ color: "var(--ink-muted)" }} className="py-8 text-center text-sm font-semibold">
+                  {isRtl ? "مفيش حد قريب من الهدية دلوقتي" : "Nobody is one stamp away right now"}
+                </p>
+              ) : (
+                almost.slice(0, 8).map(({ card, cust }) => {
+                  const name = customerLabel(cust, isRtl);
+                  return (
+                    <div key={card.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[var(--ink)]">{name}</p>
+                        <p style={{ color: "var(--ink-muted)" }} className="tnum text-xs font-semibold">
+                          {isRtl ? `${card.currentStamps} من ${business.stampsRequired}` : `${card.currentStamps} / ${business.stampsRequired}`}
+                        </p>
+                      </div>
+                      <WhatsAppReminderButton business={business} card={card} customer={cust} compact />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+        </div>
       </div>
 
       {/* Counter QR Poster Modal */}
@@ -774,10 +378,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
               transition={springs.snappy}
-              style={{
-                backgroundColor: "var(--bg-sheet)",
-                borderRadius: "28px",
-              }}
+              style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "28px" }}
               className="relative w-full max-w-sm p-8 text-center shadow-2xl"
             >
               <button
@@ -796,11 +397,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
               <div className="mx-auto mt-6 inline-block rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
                 <QrCodeSvg value={enrollmentUrl} size={196} label={`Join ${shopName} QR`} />
               </div>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="no-print btn-primary mt-6 h-13 w-full text-base"
-              >
+              <button type="button" onClick={() => window.print()} className="no-print btn-primary mt-6 h-13 w-full text-base">
                 <Printer className="h-4 w-4" />
                 <span>{isRtl ? "طباعة الكود" : "Print QR"}</span>
               </button>

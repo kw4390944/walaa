@@ -47,6 +47,8 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
   );
   const [recentlyStampedCardId, setRecentlyStampedCardId] = useState<string | null>(null);
   const [cooldownPrompt, setCooldownPrompt] = useState(false);
+  // Card opened by scanning/typing the customer's code (for the activity log)
+  const [scannedCardId, setScannedCardId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
@@ -242,6 +244,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
 
     const res = state.issueStampDemo({
       cardId: selectedCard.id,
+      source: scannedCardId === selectedCard.id ? "staff_scan" : "phone",
     });
     if (res.ok) {
       setCooldownPrompt(false);
@@ -275,6 +278,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
       setSearchQuery("");
       setCounterMode("phone");
       setSelectedCardId(res.cardId);
+      setScannedCardId(res.cardId);
       // Already stamped within the cooldown: warn, staff can still confirm +1
       setRecentlyStampedCardId(res.stampedRecently ? res.cardId : null);
       setCooldownPrompt(res.stampedRecently);

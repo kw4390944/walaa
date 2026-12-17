@@ -272,10 +272,10 @@ export default function CustomersPage() {
         )}
       </AnimatePresence>
 
-      {/* Customer List */}
-      <div className="divide-y divide-[var(--border)]">
+      {/* Customer List (two columns on wide screens) */}
+      <div data-testid="customer-list" className="grid gap-x-10 xl:grid-cols-2">
         {rows.length === 0 ? (
-          <div className="py-12 text-center">
+          <div className="py-12 text-center xl:col-span-2">
             <p style={{ color: "var(--ink-muted)" }} className="text-base font-medium">
               {query.trim()
                 ? t.staff.noMatches
@@ -302,7 +302,7 @@ export default function CustomersPage() {
             return (
               <div
                 key={card.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-4"
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] py-4"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3.5">
                   <span

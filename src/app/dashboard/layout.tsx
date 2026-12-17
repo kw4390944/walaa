@@ -78,77 +78,79 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: "/dashboard/reminders", label: t.dashboard.reminders, shortAr: "التنبيهات", shortEn: "Alerts", icon: Bell },
   ];
 
-  return (
-    <div className="min-h-dvh bg-[var(--bg-sheet)] pb-24 lg:bg-transparent lg:p-6 lg:pb-6">
-      {/* Mobile (<lg): Pure full-bleed edge-to-edge native app (zero dark bezel/outline).
-          Desktop (lg+): Cohesive matte-black vertical dock rail + pure white rounded sheet. */}
-      <div className="mx-auto flex min-h-dvh max-w-[1380px] flex-col overflow-hidden lg:min-h-[calc(100dvh-48px)] lg:flex-row lg:rounded-[28px] lg:bg-[var(--bg-dock)] lg:p-2 lg:shadow-[var(--shadow-sheet)]">
-        {/* Slim Matte-Dark Vertical Icon Dock (Desktop) */}
-        <aside className="no-print hidden w-[78px] shrink-0 flex-col items-center justify-between py-3 lg:flex lg:sticky lg:top-0 lg:max-h-[calc(100dvh-64px)]">
-          <div className="flex flex-col items-center gap-5">
-            {/* Bespoke Transparent Walaa Logo — Zero Background Behind It */}
-            <Link
-              href="/dashboard"
-              aria-label={t.brand}
-              className="flex h-11 w-11 items-center justify-center transition-transform duration-150 hover:scale-105"
-            >
-              <WalaaMark variant="light" className="h-10 w-10" />
-            </Link>
+  const signOut = () => {
+    void signOutOwner().then(() => router.replace("/login"));
+  };
+  const signOutLabel = locale === "ar" ? "تسجيل خروج" : "Sign out";
+  const shopName = locale === "ar" ? activeBusiness.nameAr : activeBusiness.name;
 
-            {/* Unified 5-Tab Icon Navigation with Smooth Spring Morph Pill */}
-            <nav aria-label="Dashboard navigation" className="flex flex-col items-center gap-2">
-              {navItems.map((item) => {
-                const active = pathname === item.href;
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={item.label}
-                    aria-label={item.label}
-                    className="relative flex h-11 w-11 items-center justify-center rounded-2xl text-white/60 transition-colors hover:text-white"
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="dock-active-indicator"
-                        transition={springs.pill}
-                        style={{ backgroundColor: "var(--bg-dock-active)" }}
-                        className="absolute inset-0 rounded-2xl"
-                      />
-                    )}
-                    <Icon
-                      className={`relative z-10 h-5 w-5 ${active ? "text-white" : ""}`}
-                      strokeWidth={active ? 2.2 : 1.8}
-                    />
-                  </Link>
-                );
-              })}
-            </nav>
+  return (
+    <div className="min-h-dvh bg-[var(--bg-sheet)] pb-24 lg:pb-0">
+      <div className="flex min-h-dvh flex-col lg:flex-row">
+        {/* Desktop / large tablet: full-height sidebar with labelled links */}
+        <aside
+          data-testid="dashboard-sidebar"
+          style={{ backgroundColor: "var(--bg-dock)" }}
+          className="no-print sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col px-3 py-5 text-white lg:flex xl:w-[256px]"
+        >
+          <Link href="/dashboard" className="flex items-center gap-2.5 px-2" aria-label={t.brand}>
+            <WalaaMark variant="light" className="h-9 w-9" />
+            <span className="text-lg font-extrabold tracking-tight">{locale === "ar" ? "ولاء" : "Walaa"}</span>
+          </Link>
+
+          <div className="mt-6 flex items-center gap-2.5 rounded-2xl bg-white/[0.07] p-2.5">
+            <span
+              style={{ backgroundColor: "#F4EEE1", color: "#141416" }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+            >
+              <IndustryEmblem category={activeBusiness.category} className="h-[18px] w-[18px]" />
+            </span>
+            <span className="min-w-0 truncate text-sm font-bold">{shopName}</span>
           </div>
 
-          {/* Sign Out Button */}
-          <button
-            type="button"
-            onClick={() => {
-              void signOutOwner().then(() => router.push("/login"));
-            }}
-            title={locale === "ar" ? "تسجيل خروج" : "Sign out"}
-            aria-label={locale === "ar" ? "تسجيل خروج" : "Sign out"}
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl text-white/50 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <LogOut className="h-5 w-5" strokeWidth={1.8} />
-          </button>
+          <nav aria-label="Dashboard navigation" className="mt-6 flex flex-col gap-1">
+            {navItems.map((item) => {
+              const active = pathname === item.href;
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-bold transition-colors ${
+                    active ? "text-white" : "text-white/60 hover:bg-white/[0.06] hover:text-white"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="dock-active-indicator"
+                      transition={springs.pill}
+                      style={{ backgroundColor: "var(--bg-dock-active)" }}
+                      className="absolute inset-0 rounded-xl"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-5 w-5 shrink-0" strokeWidth={active ? 2.2 : 1.8} />
+                  <span className="relative z-10 truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-3">
+            <button
+              type="button"
+              onClick={signOut}
+              className="flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-bold text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white"
+            >
+              <LogOut className="h-5 w-5 shrink-0" strokeWidth={1.8} />
+              <span>{signOutLabel}</span>
+            </button>
+          </div>
         </aside>
 
-        {/* Full-bleed on Mobile; Rounded Pure-White / Obsidian Inner Sheet on Desktop */}
-        <div
-          style={{
-            backgroundColor: "var(--bg-sheet)",
-          }}
-          className="flex min-w-0 flex-1 flex-col overflow-x-hidden lg:rounded-[22px]"
-        >
-          {/* Single-Row Top Utility Bar Inside Sheet (Registered Shop Identity Only — No Switcher) */}
-          <div className="no-print flex items-center justify-between gap-2 px-4 pt-4 sm:px-8 sm:pt-7">
+        <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden bg-[var(--bg-sheet)]">
+          {/* Top bar */}
+          <div className="no-print flex items-center justify-between gap-2 px-4 pt-4 sm:px-8 sm:pt-6 lg:border-b lg:border-[var(--border)] lg:px-10 lg:pb-4 lg:pt-4">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link
                 href="/dashboard"
@@ -158,35 +160,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <WalaaMark variant="auto" className="h-9 w-9" />
               </Link>
 
-              {/* Registered Business Identity Badge — Auto-shrinks cleanly, never collides with controls */}
+              {/* Shop identity (the sidebar shows it on desktop) */}
               <div
                 style={{ backgroundColor: "var(--bg-subtle)" }}
-                className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full pe-3 ps-1.5 text-sm font-bold text-[var(--ink)] sm:h-11 sm:gap-2.5 sm:pe-4 sm:ps-2 sm:text-[15px]"
+                className="flex h-10 min-w-0 max-w-full items-center gap-2 rounded-full pe-3 ps-1.5 text-sm font-bold text-[var(--ink)] sm:h-11 sm:gap-2.5 sm:pe-4 sm:ps-2 sm:text-[15px] lg:hidden"
               >
                 <span
-                  style={{
-                    backgroundColor: "var(--bg-dock)",
-                    color: "#FFFFFF",
-                  }}
+                  style={{ backgroundColor: "var(--bg-dock)", color: "#FFFFFF" }}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full sm:h-8 sm:w-8"
                 >
                   <IndustryEmblem category={activeBusiness.category} className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 truncate">
-                  {locale === "ar" ? activeBusiness.nameAr : activeBusiness.name}
-                </span>
+                <span className="min-w-0 truncate">{shopName}</span>
               </div>
+
             </div>
 
-            {/* Right Controls: Quick Stamp (desktop) + Instant Morphing Sun/Moon + Language */}
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               {pathname !== "/dashboard/stamp" && (
                 <Link
                   href="/dashboard/stamp"
-                  style={{
-                    backgroundColor: "var(--accent-soft)",
-                    color: "var(--accent-soft-ink)",
-                  }}
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-soft-ink)" }}
                   className="hidden h-10 items-center gap-2 rounded-full px-4 text-sm font-bold transition-transform hover:scale-[1.02] sm:inline-flex"
                 >
                   <Sparkles className="h-4 w-4" />
@@ -203,11 +197,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  void signOutOwner().then(() => router.replace("/login"));
-                }}
-                title={locale === "ar" ? "تسجيل خروج" : "Sign out"}
-                aria-label={locale === "ar" ? "تسجيل خروج" : "Sign out"}
+                onClick={signOut}
+                title={signOutLabel}
+                aria-label={signOutLabel}
                 className="btn-secondary flex h-10 w-10 items-center justify-center lg:hidden"
               >
                 <LogOut className="h-4 w-4" />
@@ -215,28 +207,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           </div>
 
-          {/* Animated Phase Content Area */}
-          <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8">
-            {actionError && (
-              <div
-                role="alert"
-                style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
-                className="no-print sticky top-2 z-50 mb-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
+          <main className="w-full flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
+            <div className="mx-auto w-full max-w-[1440px]">
+              {actionError && (
+                <div
+                  role="alert"
+                  style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+                  className="no-print sticky top-2 z-50 mb-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
+                >
+                  <span>{actionError}</span>
+                  <button type="button" onClick={clearActionError} className="shrink-0 underline">
+                    {locale === "ar" ? "إغلاق" : "Dismiss"}
+                  </button>
+                </div>
+              )}
+              <motion.div
+                key={pathname}
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={springs.gentle}
               >
-                <span>{actionError}</span>
-                <button type="button" onClick={clearActionError} className="shrink-0 underline">
-                  {locale === "ar" ? "إغلاق" : "Dismiss"}
-                </button>
-              </div>
-            )}
-            <motion.div
-              key={pathname}
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={springs.gentle}
-            >
-              {children}
-            </motion.div>
+                {children}
+              </motion.div>
+            </div>
           </main>
         </div>
       </div>

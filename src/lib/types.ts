@@ -143,3 +143,78 @@ export interface AccessGrantRecord {
   grantedAt: string;
   expiresAt: string;
 }
+
+/** How a stamp was given (live shops). */
+export type StampSource = "counter_qr" | "staff_scan" | "phone" | "staff" | "join_self" | "join_staff";
+
+export interface DayNumbers {
+  visits: number;
+  stamps: number;
+  gifts: number;
+  newClients: number;
+}
+
+export interface LateRegular {
+  cardId: string;
+  /** When we expected them (ISO) */
+  expectedAt: string;
+  /** Usual time of day, minutes after midnight (Cairo) */
+  usualMinute: number | null;
+  usualGapDays: number | null;
+}
+
+export interface OverviewData {
+  today: DayNumbers;
+  /** Same weekday last week, up to the same time of day */
+  lastWeek: DayNumbers;
+  late: LateRegular[];
+  /** Card ids one stamp away from a gift */
+  almost: string[];
+  /** Clients with a steady visit pattern */
+  regulars: number;
+}
+
+export interface ActivityMember {
+  id: string;
+  name: string;
+  role: "owner" | "staff";
+  active: boolean;
+}
+
+export interface ActivityEvent {
+  id: string;
+  at: string;
+  kind: "stamp" | "redeem" | "join" | "notification";
+  cardId?: string | null;
+  customerName: string | null;
+  phone: string;
+  memberId?: string | null;
+  memberName?: string | null;
+  memberRole?: "owner" | "staff" | null;
+  /** stamp: StampSource · join: "self" | "staff" */
+  source?: string | null;
+  delta?: number;
+  stampsAfter?: number;
+  rewardsAfter?: number;
+  /** Notification sent because of this stamp */
+  notification?: {
+    kind: string;
+    status: string;
+    title: string;
+    body: string;
+    sentAt: string | null;
+  } | null;
+  /** kind = notification */
+  channel?: "web_push" | "whatsapp";
+  notificationKind?: string;
+  status?: string;
+  title?: string;
+  body?: string;
+  sentAt?: string | null;
+}
+
+export interface ActivityPage {
+  events: ActivityEvent[];
+  members: ActivityMember[];
+  hasMore: boolean;
+}
