@@ -35,7 +35,10 @@ let lastEnqueueAt = 0;
 async function flush() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || "mailto:support@walaa.app";
+  // Push services want a contact: an https: address or mailto:. Fall back to the app's own address.
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const subject =
+    process.env.VAPID_SUBJECT || (appUrl.startsWith("https://") ? appUrl : "https://walaa-tau.vercel.app");
   if (!publicKey || !privateKey || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ ok: false, reason: "push not configured" });
   }
