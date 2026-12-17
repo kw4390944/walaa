@@ -122,6 +122,12 @@ export default function CustomerCardPage({
                   ? "انتهت صلاحية كود الختم — اطلب من المحل تحديث الكود"
                   : "This stamp QR expired — ask the shop to refresh it",
               );
+            } else if (claimRes.code === "COOLDOWN_ACTIVE") {
+              setClaimBanner(
+                locale === "ar"
+                  ? "اتسجل لك ختم من شوية — تقدر تاخد الختم الجاي في زيارتك الجاية"
+                  : "You were stamped just now — your next stamp comes on your next visit",
+              );
             }
           }
           if (typeof window !== "undefined") {
