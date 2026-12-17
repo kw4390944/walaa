@@ -10,6 +10,7 @@ import { IndustryEmblem } from "./industry-icons";
 import { NumberField } from "./number-field";
 import { WhatsAppReminderButton } from "./whatsapp-reminder-button";
 import { ActivityLog } from "./activity-log";
+import { LateRegulars } from "./late-regulars";
 import type { Business } from "@/lib/types";
 
 interface RemindersSettingsProps {
@@ -238,6 +239,8 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
               </div>
             </div>
           </div>
+
+          <LateRegulars business={business} />
 
           <div data-testid="due-list">
             <h2 className="mb-1 flex items-center gap-2 text-lg font-bold text-[var(--ink)]">

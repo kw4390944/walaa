@@ -3,13 +3,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowRight, Clock, Gift, History, Printer, QrCode, RefreshCw, Sparkles, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Clock, Gift, Printer, QrCode, RefreshCw, Sparkles, UserPlus, Users, X } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { WhatsAppReminderButton } from "@/components/whatsapp-reminder-button";
-import { describeGap, describeLateness, formatDayTime, formatMinuteOfDay } from "@/lib/time-format";
 import { IndustryEmblem } from "./industry-icons";
+import { ActivityLog } from "./activity-log";
 import { QrCodeSvg } from "./qr-code";
 import type { Business, CustomerProfile, DayNumbers, LoyaltyCardRecord, OverviewData } from "@/lib/types";
 
@@ -31,7 +31,6 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
   const Forward = isRtl ? ArrowLeft : ArrowRight;
 
   const [showQrModal, setShowQrModal] = useState(false);
-  const [showAllLate, setShowAllLate] = useState(false);
   const qrCloseBtnRef = useRef<HTMLButtonElement>(null);
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,7 +105,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
     { key: "gifts", label: isRtl ? "هدايا اتسلمت" : "Gifts given", icon: <Gift className="h-5 w-5" />, bg: "var(--tile-cream)", ink: "var(--tile-cream-ink)" },
   ];
 
-  const late = (data?.late ?? []).map((l) => ({ ...l, ...pick(l.cardId) })).filter((l) => l.card && l.cust);
+  const lateCount = data?.late.length ?? 0;
   const almost = (data?.almost ?? []).map((id) => pick(id)).filter((x): x is NonNullable<typeof x> => x !== null);
 
   return (
@@ -185,98 +184,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
       </section>
 
       <div className="grid gap-6 xl:grid-cols-12">
-        {/* ---------------- Late regulars ---------------- */}
-        <section className="min-w-0 xl:col-span-7" aria-labelledby="late-title" data-testid="late-list">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <h2 id="late-title" className="flex items-center gap-2 text-xl font-bold text-[var(--ink)]">
-              <Clock className="h-5 w-5" />
-              {isRtl ? "مين اتأخر عن ميعاده" : "Late for their usual visit"}
-              <span style={{ color: "var(--ink-muted)" }} className="tnum text-sm">({late.length})</span>
-            </h2>
-          </div>
-          <p style={{ color: "var(--ink-muted)" }} className="mb-3 text-xs font-medium leading-relaxed">
-            {isRtl
-              ? "عملاء منتظمين فاتهم ميعادهم المعتاد بأكتر من نص ساعة. بنعرف ميعاد كل عميل بعد ٣ زيارات منتظمة."
-              : "Regulars who missed their usual time by 30+ minutes. We learn a client's routine after 3 steady visits."}
-          </p>
-
-          <div style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }} className="divide-y divide-[var(--border)] px-4">
-            {late.length === 0 ? (
-              <p style={{ color: "var(--ink-muted)" }} className="py-10 text-center text-sm font-semibold">
-                {data && data.regulars > 0
-                  ? isRtl
-                    ? `كل العملاء المنتظمين (${data.regulars}) جم في ميعادهم 👌`
-                    : `All ${data.regulars} regulars are on time 👌`
-                  : isRtl
-                    ? "لسه مفيش عملاء ليهم ميعاد ثابت. هيظهروا هنا بعد كام زيارة."
-                    : "No regulars with a set routine yet. They'll show up after a few visits."}
-              </p>
-            ) : (
-              (showAllLate ? late : late.slice(0, 6)).map((l) => {
-                const { card, cust } = l as { card: LoyaltyCardRecord; cust: CustomerProfile };
-                const name = customerLabel(cust, isRtl);
-                const habit = [describeGap(l.usualGapDays, locale), l.usualMinute != null ? (isRtl ? `حوالي ${formatMinuteOfDay(l.usualMinute, locale)}` : `around ${formatMinuteOfDay(l.usualMinute, locale)}`) : ""]
-                  .filter(Boolean)
-                  .join(" · ");
-                return (
-                  <div key={card.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span style={{ backgroundColor: "var(--bg-dock)", color: "#FFFFFF" }} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-bold">
-                        {name.slice(0, 2)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-bold text-[var(--ink)]">{name}</p>
-                        <p style={{ color: "var(--ink-muted)" }} className="truncate text-xs font-semibold">
-                          {isRtl ? `بييجي ${habit}` : `Comes ${habit}`}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <div className="text-end">
-                        <p style={{ color: "var(--warning)" }} className="text-xs font-bold">
-                          {describeLateness(l.expectedAt, locale)}
-                        </p>
-                        <p style={{ color: "var(--ink-muted)" }} className="text-[11px] font-semibold">
-                          {isRtl ? "كان متوقع " : "Expected "}
-                          {formatDayTime(l.expectedAt, locale)}
-                        </p>
-                      </div>
-                      <WhatsAppReminderButton business={business} card={card} customer={cust} compact />
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {late.length > 6 && (
-            <button
-              type="button"
-              data-testid="late-toggle"
-              onClick={() => setShowAllLate((v) => !v)}
-              className="mt-2 w-full rounded-xl py-2 text-sm font-bold text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
-            >
-              {showAllLate
-                ? isRtl ? "اعرض أقل" : "Show less"
-                : isRtl ? `اعرض الكل (${late.length})` : `Show all (${late.length})`}
-            </button>
-          )}
-
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Link href="/dashboard/reminders" className="btn-secondary h-10 px-4 text-sm">
-              <span>
-                {isRtl ? `غايبين من أكتر من ${business.inactivityDays} يوم: ${awayCount}` : `Away ${business.inactivityDays}+ days: ${awayCount}`}
-              </span>
-              <Forward className="h-4 w-4" />
-            </Link>
-            <Link href="/dashboard/reminders#activity" className="btn-secondary h-10 px-4 text-sm" data-testid="open-activity">
-              <History className="h-4 w-4" />
-              <span>{isRtl ? "سجل النشاط" : "Activity log"}</span>
-            </Link>
-          </div>
-        </section>
-
-        <div className="min-w-0 space-y-6 xl:col-span-5">
+        <div className="grid min-w-0 gap-6 xl:col-span-12 xl:grid-cols-2 xl:items-start">
           {/* ---------------- Quick action ---------------- */}
           <section
             style={{ backgroundColor: "var(--dark-card-bg)", color: "var(--dark-card-ink)", borderRadius: "var(--radius-tile)" }}
@@ -357,6 +265,24 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
             </div>
           </section>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href="/dashboard/reminders" className="btn-secondary h-10 px-4 text-sm">
+          <span>
+            {isRtl ? `غايبين من أكتر من ${business.inactivityDays} يوم: ${awayCount}` : `Away ${business.inactivityDays}+ days: ${awayCount}`}
+          </span>
+          <Forward className="h-4 w-4" />
+        </Link>
+        <Link href="/dashboard/reminders#late" className="btn-secondary h-10 px-4 text-sm" data-testid="open-late">
+          <Clock className="h-4 w-4" />
+          <span>{isRtl ? `متأخرين عن ميعادهم: ${lateCount}` : `Late for their usual visit: ${lateCount}`}</span>
+          <Forward className="h-4 w-4" />
+        </Link>
+      </div>
+
+      <div className="border-t border-[var(--border)] pt-6">
+        <ActivityLog />
       </div>
 
       {/* Counter QR Poster Modal */}
