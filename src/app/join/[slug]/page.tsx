@@ -4,6 +4,7 @@ import React, { use, useEffect, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import { parsePublicExtras } from "@/lib/catalog";
 import { applyCardManifest, cardPath, getSavedCardToken } from "@/lib/card-storage";
 import { EnrollmentView } from "@/components/enrollment-view";
 import type { Business, BusinessCategory } from "@/lib/types";
@@ -81,6 +82,7 @@ export default function JoinBusinessPage({
             birthdayRemindersEnabled: false,
             birthdayMessage: "",
             birthdayMessageAr: "",
+            ...parsePublicExtras(bizRaw),
           };
           setRemoteBusiness(mapped);
         }

@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { Bell, LayoutGrid, LogOut, QrCode, Sparkles, UserCog, Users } from "lucide-react";
+import { Bell, LayoutGrid, LogOut, QrCode, Sparkles, UserCog, Users, UtensilsCrossed } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
@@ -29,7 +29,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     clearActionError,
     viewer,
     can,
+    features,
   } = useAppState();
+  const menuOn = features.menu || features.service_stamps;
 
   // The owner's home-screen icon opens the dashboard, not the customer start page
   useEffect(() => {
@@ -72,14 +74,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       ["/dashboard/customers", can("view_customers")],
       ["/dashboard/program", can("edit_settings")],
       ["/dashboard/reminders", can("send_reminders") || can("edit_settings") || can("view_reports")],
-      ["/dashboard/team", viewer.kind === "owner"],
+      ["/dashboard/team", viewer.kind === "owner" && features.staff],
+      ["/dashboard/menu", menuOn && can("edit_settings")],
     ];
     const here = allowed.find(([href]) => href === pathname);
     if (here && !here[1]) {
       const first = allowed.find(([, ok]) => ok);
       if (first) router.replace(first[0]);
     }
-  }, [pathname, can, viewer.kind, isLiveSupabase, authReady, hasActiveAccess, router]);
+  }, [pathname, can, viewer.kind, features.staff, menuOn, isLiveSupabase, authReady, hasActiveAccess, router]);
 
   if (isLiveSupabase && (!authReady || !isOwnerAuthenticated || !hasActiveAccess || isAdminUser || !activeBusiness)) {
     return (
@@ -97,8 +100,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: "/dashboard/customers", label: t.dashboard.customers, shortAr: "العملاء", shortEn: "Clients", icon: Users, show: can("view_customers") },
     { href: "/dashboard/program", label: t.dashboard.program, shortAr: "البرنامج", shortEn: "Card", icon: QrCode, show: can("edit_settings") },
     { href: "/dashboard/reminders", label: t.dashboard.reminders, shortAr: "التنبيهات", shortEn: "Alerts", icon: Bell, show: can("send_reminders") || can("edit_settings") || can("view_reports") },
-    { href: "/dashboard/team", label: locale === "ar" ? "الفريق" : "Team", shortAr: "الفريق", shortEn: "Team", icon: UserCog, show: isOwner },
+    { href: "/dashboard/menu", label: locale === "ar" ? "المنيو والهدايا" : "Menu & gifts", shortAr: "المنيو", shortEn: "Menu", icon: UtensilsCrossed, show: menuOn && can("edit_settings"), phone: false },
+    { href: "/dashboard/team", label: locale === "ar" ? "الفريق" : "Team", shortAr: "الفريق", shortEn: "Team", icon: UserCog, show: isOwner && features.staff },
   ].filter((n) => n.show);
+  // The phone's bottom bar has room for six; the menu editor is reached from the Card page there
+  const phoneItems = navItems.filter((n) => n.phone !== false);
   const allowedHere = navItems.some((n) => n.href === pathname);
 
   const signOut = () => {
@@ -281,9 +287,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         <div
           className="mx-auto grid max-w-lg items-center gap-1"
-          style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+          style={{ gridTemplateColumns: `repeat(${phoneItems.length}, minmax(0, 1fr))` }}
         >
-          {navItems.map((item) => {
+          {phoneItems.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;
             return (

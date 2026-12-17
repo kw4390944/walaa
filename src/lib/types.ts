@@ -39,6 +39,56 @@ export interface Business {
   latitude?: number | null;
   longitude?: number | null;
   geofenceRadiusM?: number | null;
+  /** "visit": one stamp per visit, N stamps = the reward. "service": each service earns its own stamps, gifts cost stamps */
+  stampMode?: StampMode;
+  /** Services / menu items (public pages get only the ones shown in the menu) */
+  menu?: ShopService[];
+  /** Gift list priced in stamps (service mode) */
+  gifts?: ShopGift[];
+}
+
+export type StampMode = "visit" | "service";
+
+export interface ShopService {
+  id: string;
+  name: string;
+  section: string | null;
+  description: string | null;
+  price: number | null;
+  stamps: number;
+  showInMenu: boolean;
+}
+
+export interface ShopGift {
+  id: string;
+  title: string;
+  cost: number;
+}
+
+export type FeatureKey = "menu" | "service_stamps" | "staff" | "reminders";
+export type FeatureFlags = Record<FeatureKey, boolean>;
+
+export interface PlanInfo {
+  id: string;
+  name: string;
+  nameAr: string;
+  /** What the plan allows */
+  features: FeatureFlags;
+}
+
+export interface AdminPlan {
+  id: string;
+  name: string;
+  nameAr: string;
+  priceEgp: number | null;
+  features: FeatureFlags;
+  shops: number;
+}
+
+/** A service picked at the counter */
+export interface ServicePick {
+  id: string;
+  qty: number;
 }
 
 export interface StaffMember {
@@ -196,6 +246,11 @@ export interface ActivityEvent {
   delta?: number;
   stampsAfter?: number;
   rewardsAfter?: number;
+  /** Stamps per service: what was stamped, or which gift was given */
+  details?: {
+    services?: { id: string; name: string; qty: number; stamps: number; price?: number | null }[];
+    gift?: { id: string; title: string; cost: number };
+  } | null;
   /** Notification sent because of this stamp */
   notification?: {
     kind: string;

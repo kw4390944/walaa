@@ -12,6 +12,7 @@ import { normalizeEgyptPhone } from "@/lib/domain";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
 import { cardPath, saveCardToken } from "@/lib/card-storage";
 import { IndustryEmblem } from "./industry-icons";
+import { GiftList, MenuList } from "./menu-list";
 import type { Business } from "@/lib/types";
 
 interface EnrollmentViewProps {
@@ -42,9 +43,17 @@ export function EnrollmentView({
   const neighborhood = locale === "ar" ? business.neighborhoodAr : business.neighborhood;
   const rewardTitle = locale === "ar" ? business.rewardTitleAr : business.rewardTitle;
 
-  const rewardPromise = t.join.heading
-    .replace("{n}", String(business.stampsRequired))
-    .replace("{reward}", rewardTitle);
+  const serviceMode = business.stampMode === "service";
+  const firstGift = business.gifts?.[0];
+  const rewardPromise =
+    serviceMode && firstGift
+      ? locale === "ar"
+        ? `اجمع أختام مع كل خدمة، وخد ${firstGift.title} من ${firstGift.cost} ختم`
+        : `Collect stamps with every service — ${firstGift.title} from ${firstGift.cost} stamps`
+      : t.join.heading.replace("{n}", String(business.stampsRequired)).replace("{reward}", rewardTitle);
+  const menuItems = (business.menu ?? []).filter((m) => m.showInMenu);
+  // Signed-in owner sees their own unfiltered copy here: respect the menu switch
+  const showMenu = menuItems.length > 0 && (business.id !== state.activeBusiness?.id || state.features.menu);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,6 +270,28 @@ export function EnrollmentView({
           {t.join.instantNote}
         </p>
       </motion.div>
+
+      {serviceMode && (business.gifts?.length ?? 0) > 0 && (
+        <section
+          data-testid="join-gifts"
+          style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "24px", boxShadow: "var(--shadow-sheet)" }}
+          className="mt-4 p-6"
+        >
+          <h2 className="mb-3 text-lg font-bold text-[var(--ink)]">{locale === "ar" ? "الهدايا" : "Gifts"}</h2>
+          <GiftList gifts={business.gifts ?? []} balance={null} locale={locale} />
+        </section>
+      )}
+
+      {showMenu && (
+        <section
+          data-testid="join-menu"
+          style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "24px", boxShadow: "var(--shadow-sheet)" }}
+          className="mt-4 p-6"
+        >
+          <h2 className="mb-4 text-lg font-bold text-[var(--ink)]">{locale === "ar" ? "المنيو" : "Menu"}</h2>
+          <MenuList services={menuItems} locale={locale} showStamps={serviceMode} />
+        </section>
+      )}
     </div>
   );
 }

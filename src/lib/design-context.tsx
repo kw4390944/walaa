@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
 import { ALL_PERMISSIONS } from "./staff";
+import { ALL_FEATURES, parseFeatures, parseGifts, parseServices } from "./catalog";
 import { flushPushQueue } from "./push-client";
 import {
   SAMPLE_ACTIVITY,
@@ -42,6 +43,12 @@ import type {
   TeamMember,
   Viewer,
   StampSource,
+  FeatureFlags,
+  FeatureKey,
+  PlanInfo,
+  ServicePick,
+  ShopGift,
+  ShopService,
 } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -190,11 +197,26 @@ interface AppStateContextValue {
     staffId?: string;
     /** How staff found the card: scanned the customer's code or searched */
     source?: Extract<StampSource, "staff_scan" | "phone">;
-  }) => { ok: true; rewardUnlocked: boolean; card: LoyaltyCardRecord } | { ok: false };
+    /** Stamps per service: what the customer had */
+    services?: ServicePick[];
+  }) => { ok: true; rewardUnlocked: boolean; card: LoyaltyCardRecord; delta: number; gift: string | null } | { ok: false };
   redeemRewardDemo: (input: {
     cardId: string;
     staffId?: string;
   }) => { ok: true; card: LoyaltyCardRecord } | { ok: false };
+  /** Stamps per service: give a gift from the list */
+  redeemGift: (input: { cardId: string; giftId: string }) => Promise<{ ok: boolean; code?: string }>;
+  /** Effective features (plan allows AND owner switched on) */
+  features: FeatureFlags;
+  /** The shop's plan, with what it allows */
+  planInfo: PlanInfo | null;
+  /** The owner's own switches */
+  switches: FeatureFlags;
+  setFeature: (key: FeatureKey, on: boolean) => Promise<{ ok: boolean; code?: string }>;
+  saveCatalog: (
+    services: (Omit<ShopService, "id"> & { id?: string })[],
+    gifts: (Omit<ShopGift, "id"> & { id?: string })[] | null,
+  ) => Promise<{ ok: boolean; code?: string; row?: number }>;
   toggleCardNotifications: (cardId: string) => void;
   toggleStaffActive: (staffId: string) => void;
   resetStaffPinDemo: (staffId: string, newPin: string) => void;
@@ -292,6 +314,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [hasActiveAccess, setHasActiveAccess] = useState(!isLiveSupabase);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [viewer, setViewer] = useState<Viewer>({ kind: "owner", name: "", permissions: ALL_PERMISSIONS });
+  const [features, setFeatures] = useState<FeatureFlags>(ALL_FEATURES);
+  const [switches, setSwitches] = useState<FeatureFlags>(ALL_FEATURES);
+  const [planInfo, setPlanInfo] = useState<PlanInfo | null>(null);
   const [demoTeam, setDemoTeam] = useState<TeamMember[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cardsPaged, setCardsPaged] = useState(false);
@@ -519,6 +544,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           birthdayMessage: "",
           birthdayMessageAr: "",
         };
+        const feats = parseFeatures(data.features);
+        const catalog = (data.catalog ?? {}) as Record<string, unknown>;
+        mappedBiz.stampMode = feats.service_stamps ? "service" : "visit";
+        mappedBiz.menu = parseServices(catalog.services);
+        mappedBiz.gifts = parseGifts(catalog.gifts);
+        setFeatures(feats);
+        setSwitches(parseFeatures(data.switches));
+        const plan = (data.plan ?? null) as Record<string, unknown> | null;
+        setPlanInfo(
+          plan
+            ? {
+                id: String(plan.id),
+                name: String(plan.name ?? plan.id),
+                nameAr: String(plan.nameAr ?? plan.name ?? plan.id),
+                features: parseFeatures(plan.features),
+              }
+            : null,
+        );
         setBusinesses([mappedBiz]);
         setActiveBusinessSlug(mappedBiz.slug);
 
@@ -595,6 +638,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setIsAdminUser(false);
     setActiveOwnerId(null);
     setViewer({ kind: "owner", name: "", permissions: ALL_PERMISSIONS });
+    setFeatures(ALL_FEATURES);
+    setSwitches(ALL_FEATURES);
+    setPlanInfo(null);
     if (isLiveSupabase) {
       setBusinesses([]);
       setCustomers([]);
@@ -1040,6 +1086,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     cardId,
     staffId,
     source,
+    services,
   }) => {
     const targetCard = cards.find((c) => c.id === cardId);
     if (!targetCard) return { ok: false };
@@ -1052,11 +1099,26 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const customer = customers.find((c) => c.id === targetCard.customerId);
     if (!business || !customer) return { ok: false };
 
-    const next = applyStampTransition(
-      targetCard.currentStamps,
-      targetCard.rewardsAvailable,
-      business.stampsRequired,
-    );
+    const serviceMode = business.stampMode === "service";
+    let delta = 1;
+    let gift: string | null = null;
+    let next: { currentStamps: number; rewardsAvailable: number; rewardUnlocked: boolean };
+    if (serviceMode) {
+      const picks = (services ?? []).filter((p) => (business.menu ?? []).some((m) => m.id === p.id));
+      if (!picks.length) return { ok: false };
+      delta = Math.min(
+        100,
+        picks.reduce((sum, p) => sum + (business.menu ?? []).find((m) => m.id === p.id)!.stamps * Math.max(1, p.qty), 0),
+      );
+      const after = targetCard.currentStamps + delta;
+      gift =
+        (business.gifts ?? [])
+          .filter((g) => g.cost > targetCard.currentStamps && g.cost <= after)
+          .sort((a, b) => b.cost - a.cost)[0]?.title ?? null;
+      next = { currentStamps: after, rewardsAvailable: targetCard.rewardsAvailable, rewardUnlocked: gift !== null };
+    } else {
+      next = applyStampTransition(targetCard.currentStamps, targetCard.rewardsAvailable, business.stampsRequired);
+    }
 
     const updatedCard: LoyaltyCardRecord = {
       ...targetCard,
@@ -1072,7 +1134,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const sb = getBrowserSupabase();
     if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
       void sb
-        .rpc("owner_issue_stamp", { p_card_id: cardId, p_override_cooldown: true, p_source: source ?? "phone" })
+        .rpc("owner_issue_stamp", {
+          p_card_id: cardId,
+          p_override_cooldown: true,
+          p_source: source ?? "phone",
+          p_services: serviceMode ? (services ?? []).map((p) => ({ id: p.id, qty: Math.max(1, p.qty) })) : null,
+        })
         .then(({ data, error }) => {
           if (error || !data?.ok) {
             reportError(
@@ -1148,7 +1215,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setNotificationLogs((prev) => [log, ...prev]);
     }
 
-    return { ok: true, rewardUnlocked: next.rewardUnlocked, card: updatedCard };
+    return { ok: true, rewardUnlocked: next.rewardUnlocked, card: updatedCard, delta, gift };
   };
 
   const redeemRewardDemo: AppStateContextValue["redeemRewardDemo"] = ({
@@ -1483,6 +1550,96 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     manager: { ...ALL_PERMISSIONS },
   };
 
+  const errCode = (e: { message?: string } | null | undefined, fallback = "FAILED") =>
+    e?.message?.match(/[A-Z_]{6,}/)?.[0] ?? fallback;
+
+  const redeemGift = useCallback<AppStateContextValue["redeemGift"]>(
+    async ({ cardId, giftId }) => {
+      const card = cards.find((c) => c.id === cardId);
+      const biz = businesses.find((b) => b.id === card?.businessId);
+      const gift = biz?.gifts?.find((g) => g.id === giftId);
+      if (!card || !gift) return { ok: false, code: "GIFT_NOT_FOUND" };
+      if (card.currentStamps < gift.cost) return { ok: false, code: "NOT_ENOUGH_STAMPS" };
+      const sb = getBrowserSupabase();
+      if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
+        const { data, error } = await sb.rpc("owner_redeem_gift", { p_card_id: cardId, p_gift_id: giftId });
+        if (error || !data?.ok) return { ok: false, code: data?.code ?? errCode(error) };
+        setCards((prev) =>
+          prev.map((c) =>
+            c.id === cardId
+              ? { ...c, currentStamps: Number(data.current_stamps), totalRewardsRedeemed: c.totalRewardsRedeemed + 1 }
+              : c,
+          ),
+        );
+        return { ok: true };
+      }
+      setCards((prev) =>
+        prev.map((c) =>
+          c.id === cardId
+            ? { ...c, currentStamps: c.currentStamps - gift.cost, totalRewardsRedeemed: c.totalRewardsRedeemed + 1 }
+            : c,
+        ),
+      );
+      return { ok: true };
+    },
+    [cards, businesses, isOwnerAuthenticated],
+  );
+
+  const applyFeatures = useCallback((feats: FeatureFlags) => {
+    setFeatures(feats);
+    setBusinesses((prev) =>
+      prev.map((b) => ({ ...b, stampMode: feats.service_stamps ? "service" : "visit" })),
+    );
+  }, []);
+
+  const setFeature = useCallback<AppStateContextValue["setFeature"]>(
+    async (key, on) => {
+      const sb = getBrowserSupabase();
+      if (sb && isOwnerAuthenticated) {
+        const { data, error } = await sb.rpc("owner_set_feature", { p_key: key, p_on: on });
+        if (error || !data?.ok) return { ok: false, code: data?.code ?? errCode(error) };
+        applyFeatures(parseFeatures(data.features));
+        setSwitches(parseFeatures(data.switches));
+        return { ok: true };
+      }
+      if (key === "service_stamps" && on && !(businesses[0]?.menu ?? []).length) return { ok: false, code: "NEED_SERVICES" };
+      setSwitches((prev) => ({ ...prev, [key]: on }));
+      applyFeatures({ ...features, [key]: on });
+      return { ok: true };
+    },
+    [isOwnerAuthenticated, businesses, features, applyFeatures],
+  );
+
+  const saveCatalog = useCallback<AppStateContextValue["saveCatalog"]>(
+    async (services, gifts) => {
+      const sb = getBrowserSupabase();
+      if (sb && isOwnerAuthenticated) {
+        const { data, error } = await sb.rpc("owner_save_catalog", { p_services: services, p_gifts: gifts });
+        if (error || !data?.ok) return { ok: false, code: data?.code ?? errCode(error), row: data?.row };
+        const cat = (data.catalog ?? {}) as Record<string, unknown>;
+        setBusinesses((prev) =>
+          prev.map((b) => ({ ...b, menu: parseServices(cat.services), gifts: parseGifts(cat.gifts) })),
+        );
+        return { ok: true };
+      }
+      if (features.service_stamps && !services.length) return { ok: false, code: "NEED_SERVICES" };
+      const withIds = services.map((sv) => ({ ...sv, id: sv.id ?? uniqueId("svc") }));
+      setBusinesses((prev) =>
+        prev.map((b) =>
+          b.id === activeBusiness.id
+            ? {
+                ...b,
+                menu: withIds,
+                gifts: gifts ? parseGifts(gifts.map((g) => ({ ...g, id: g.id ?? uniqueId("gift") }))) : b.gifts,
+              }
+            : b,
+        ),
+      );
+      return { ok: true };
+    },
+    [isOwnerAuthenticated, features, activeBusiness.id],
+  );
+
   const listTeam = useCallback<AppStateContextValue["listTeam"]>(async () => {
     const sb = getBrowserSupabase();
     if (sb && isOwnerAuthenticated) {
@@ -1650,6 +1807,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         deleteCustomerCardDemo,
         issueStampDemo,
         redeemRewardDemo,
+        redeemGift,
+        features,
+        planInfo,
+        switches,
+        setFeature,
+        saveCatalog,
         toggleCardNotifications,
         toggleStaffActive,
         resetStaffPinDemo,

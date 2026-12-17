@@ -18,6 +18,7 @@ import {
 } from "@/lib/push-client";
 import { IndustryEmblem } from "./industry-icons";
 import { LoyaltyCard } from "./loyalty-card";
+import { GiftList, MenuList } from "./menu-list";
 import { QrCodeSvg } from "./qr-code";
 import type { Business, LoyaltyCardRecord } from "@/lib/types";
 
@@ -159,6 +160,10 @@ export function CustomerCardView({
         fallbackPreviewCard);
 
   const isPreviewCard = ownerPreview || currentCard.id === "preview-card";
+  const serviceMode = currentBusiness.stampMode === "service";
+  // The owner's own copy holds hidden items and ignores the switch; the public payload is already filtered
+  const showMenu =
+    (currentBusiness.menu ?? []).some((m) => m.showInMenu) && (!isPreviewCard || state.features.menu);
   const notifOn = externalCard
     ? localNotifEnabled && (!livePush || deviceSubscribed)
     : currentCard.notificationsEnabled;
@@ -380,7 +385,11 @@ export function CustomerCardView({
                         style={{ color: "var(--ink-muted)" }}
                         className="bidi-ltr tnum inline-block text-sm font-medium"
                       >
-                        {cardItem.currentStamps} / {biz.stampsRequired}
+                        {biz.stampMode === "service"
+                          ? isRtl
+                            ? `${cardItem.currentStamps} ختم`
+                            : `${cardItem.currentStamps} stamp${cardItem.currentStamps === 1 ? "" : "s"}`
+                          : `${cardItem.currentStamps} / ${biz.stampsRequired}`}
                       </p>
                     </div>
                   </div>
@@ -536,6 +545,35 @@ export function CustomerCardView({
           )
         )}
       </div>
+
+      {/* Stamps per service: every gift and how close this customer is */}
+      {serviceMode && (currentBusiness.gifts?.length ?? 0) > 0 && (
+        <section
+          data-testid="card-gifts"
+          style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "24px", boxShadow: "var(--shadow-sheet)" }}
+          className="mt-4 p-6"
+        >
+          <h2 className="mb-3 text-lg font-bold text-[var(--ink)]">{isRtl ? "الهدايا" : "Gifts"}</h2>
+          <GiftList gifts={currentBusiness.gifts ?? []} balance={currentCard.currentStamps} locale={locale} />
+          <p style={{ color: "var(--ink-muted)" }} className="mt-3 text-xs font-medium">
+            {isRtl
+              ? "قول للكاشير الهدية اللي عايزها وهتتخصم من رصيدك."
+              : "Tell the cashier which gift you want; it comes off your balance."}
+          </p>
+        </section>
+      )}
+
+      {/* The shop's menu (view only) */}
+      {showMenu && (
+        <section
+          data-testid="card-menu"
+          style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "24px", boxShadow: "var(--shadow-sheet)" }}
+          className="mt-4 p-6"
+        >
+          <h2 className="mb-4 text-lg font-bold text-[var(--ink)]">{isRtl ? "المنيو" : "Menu"}</h2>
+          <MenuList services={currentBusiness.menu ?? []} locale={locale} showStamps={serviceMode} />
+        </section>
+      )}
     </div>
   );
 }

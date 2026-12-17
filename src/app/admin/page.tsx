@@ -16,7 +16,8 @@ import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useAppState } from "@/lib/design-context";
 import { IndustryEmblem } from "@/components/industry-icons";
 import { WalaaMark } from "@/components/walaa-mark";
-import type { BusinessCategory, PaymentMethod } from "@/lib/types";
+import { AdminPlans } from "@/components/admin-plans";
+import type { AdminPlan, BusinessCategory, PaymentMethod } from "@/lib/types";
 
 const DAY_MS = 86_400_000;
 
@@ -31,6 +32,7 @@ interface RosterItem {
   accessExpiresAt: string | null;
   createdAt: string;
   clientCount: number;
+  planId?: string | null;
 }
 
 function getAccessState(expiresAt: string | null) {
@@ -59,6 +61,7 @@ export default function AdminControlRoomPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [tempPassword, setTempPassword] = useState<{ ownerId: string; value: string } | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
+  const [plans, setPlans] = useState<AdminPlan[]>([]);
 
   // Built-in Admin Login form (empty by default, never pre-fills admin email)
   const [adminEmail, setAdminEmail] = useState("");
@@ -167,6 +170,18 @@ export default function AdminControlRoomPage() {
     } finally {
       setPwBusy(false);
     }
+  };
+
+  const handleSetPlan = async (ownerId: string, planId: string) => {
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+    const { data, error } = await sb.rpc("admin_set_owner_plan", { p_owner_id: ownerId, p_plan_id: planId });
+    if (error || !data?.ok) {
+      showToast(isRtl ? "ماتغيّرتش الباقة" : "Plan not changed");
+      return;
+    }
+    setRoster((prev) => prev.map((r) => (r.ownerId === ownerId ? { ...r, planId } : r)));
+    showToast(isRtl ? "اتغيّرت الباقة" : "Plan changed");
   };
 
   const handleRevoke = async (ownerId: string) => {
@@ -414,6 +429,8 @@ export default function AdminControlRoomPage() {
           )}
         </section>
 
+        {isAdminUser && <AdminPlans isRtl={isRtl} onChanged={setPlans} onToast={showToast} />}
+
         {/* All Registered Businesses */}
         <section className="space-y-3">
           <h2 className="text-xs font-bold tracking-wider text-white/45 uppercase">
@@ -526,6 +543,24 @@ export default function AdminControlRoomPage() {
                     : isRtl ? "غير مفعّل" : "Not granted"}
                 </span>
               </div>
+
+              {plans.length > 0 && (
+                <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/30 p-4 text-sm">
+                  <span className="text-white/60">{isRtl ? "الباقة" : "Plan"}</span>
+                  <select
+                    value={selectedEntry.planId ?? ""}
+                    data-testid="owner-plan"
+                    onChange={(e) => void handleSetPlan(selectedEntry.ownerId, e.target.value)}
+                    className="h-10 rounded-xl border border-white/12 bg-black/40 px-3 text-sm font-bold text-white"
+                  >
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {isRtl ? p.nameAr || p.name : p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="mt-5">
                 <p className="mb-2.5 text-xs font-bold text-white/55">

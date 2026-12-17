@@ -12,7 +12,9 @@ import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
 import { IndustryEmblem, IndustryStampSeal } from "./industry-icons";
 import { QrCodeSvg } from "./qr-code";
 import { CustomerScanner } from "./customer-scanner";
+import { ServicePicker, picksStamps, picksToList, type PickMap } from "./service-picker";
 import { generateOpaqueQrToken } from "@/lib/domain";
+import { affordableGifts, nextGift } from "@/lib/catalog";
 import type { Business } from "@/lib/types";
 
 interface StaffViewProps {
@@ -37,6 +39,16 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
   const locale = state.locale;
   const isRtl = locale === "ar";
   const t = getCopy(locale);
+
+  const serviceMode = business.stampMode === "service";
+  const services = business.menu ?? [];
+  // What the customer at the counter had (phone mode) and what the live QR is worth
+  const [picks, setPicks] = useState<PickMap>({});
+  const [qrPicks, setQrPicks] = useState<PickMap>({});
+  const qrPicksKey = JSON.stringify(picksToList(qrPicks));
+  const qrStamps = picksStamps(services, qrPicks);
+  const pickedStamps = picksStamps(services, picks);
+  const [giftBusy, setGiftBusy] = useState<string | null>(null);
 
   const [counterMode, setCounterMode] = useState<"dynamic-qr" | "phone">(
     canStamp ? "dynamic-qr" : "phone",
@@ -84,12 +96,22 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
   const mintLiveToken = useCallback(async () => {
     setTokenLoading(true);
     try {
+      if (serviceMode && qrStamps < 1) {
+        // Stamps per service: the code is worth what the customer had, so pick first
+        setRotatingToken("");
+        setTokenError(false);
+        setSecondsLeft(ROTATION_SECONDS);
+        return;
+      }
       if (isSupabaseConfigured()) {
         // Live mode: never show a code the database doesn't know — customers would scan it for nothing
         const sb = getBrowserSupabase();
         const { data, error } =
           sb && state.isOwnerAuthenticated
-            ? await sb.rpc("owner_create_stamp_token")
+            ? await sb.rpc(
+                "owner_create_stamp_token",
+                serviceMode ? { p_services: JSON.parse(qrPicksKey) } : {},
+              )
             : { data: null, error: true };
         if (!error && data && data.ok && data.token) {
           setRotatingToken(String(data.token));
@@ -107,7 +129,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
     } finally {
       setTokenLoading(false);
     }
-  }, [state.isOwnerAuthenticated]);
+  }, [state.isOwnerAuthenticated, serviceMode, qrStamps, qrPicksKey]);
 
   // Mint real live single-use token & refresh automatically every 45s
   useEffect(() => {
@@ -156,6 +178,12 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
           });
         }
         const who = String(data.customerName ?? "");
+        if (serviceMode) {
+          showToast(isRtl ? `✓ +${qrStamps} ختم — ${who}` : `✓ +${qrStamps} stamps — ${who}`);
+          // Next customer picks their own services
+          setQrPicks({});
+          return;
+        }
         const unlocked = Number(data.currentStamps ?? 0) === 0 && Number(data.rewardsAvailable ?? 0) > 0;
         showToast(
           isRtl
@@ -172,7 +200,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
       window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [counterMode, rotatingToken, state.isOwnerAuthenticated, applyCardUpdate, mintLiveToken, showToast, isRtl]);
+  }, [counterMode, rotatingToken, state.isOwnerAuthenticated, applyCardUpdate, mintLiveToken, showToast, isRtl, serviceMode, qrStamps]);
 
   const shopName = isRtl ? business.nameAr : business.name;
   const rewardTitle = isRtl ? business.rewardTitleAr : business.rewardTitle;
@@ -247,15 +275,109 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
       return;
     }
 
+    if (serviceMode && pickedStamps < 1) {
+      showToast(isRtl ? "اختار الخدمات اللي العميل خدها" : "Pick the services first");
+      return;
+    }
     const res = state.issueStampDemo({
       cardId: selectedCard.id,
       source: scannedCardId === selectedCard.id ? "staff_scan" : "phone",
+      services: serviceMode ? picksToList(picks) : undefined,
     });
     if (res.ok) {
       setCooldownPrompt(false);
       setRecentlyStampedCardId(selectedCard.id);
-      showToast(res.rewardUnlocked ? t.staff.rewardUnlockedToast : t.staff.stampAdded);
+      if (serviceMode) {
+        setPicks({});
+        showToast(
+          res.gift
+            ? isRtl
+              ? `🎁 +${res.delta} ختم — يقدر ياخد ${res.gift}`
+              : `🎁 +${res.delta} stamps — ${res.gift} unlocked`
+            : isRtl
+              ? `✓ +${res.delta} ختم`
+              : `✓ +${res.delta} stamp${res.delta === 1 ? "" : "s"}`,
+        );
+      } else {
+        showToast(res.rewardUnlocked ? t.staff.rewardUnlockedToast : t.staff.stampAdded);
+      }
     }
+  };
+
+  const handleGiveGift = async (giftId: string, title: string) => {
+    if (!selectedCard || giftBusy) return;
+    setGiftBusy(giftId);
+    try {
+      const res = await state.redeemGift({ cardId: selectedCard.id, giftId });
+      if (res.ok) showToast(isRtl ? `🎁 اتسلّمت: ${title}` : `🎁 Given: ${title}`);
+      else
+        showToast(
+          res.code === "NOT_ENOUGH_STAMPS"
+            ? isRtl
+              ? "الأختام مش كفاية"
+              : "Not enough stamps"
+            : isRtl
+              ? "ماقدرناش نسلّم الهدية، جرّب تاني"
+              : "Couldn't give the gift, try again",
+        );
+    } finally {
+      setGiftBusy(null);
+    }
+  };
+
+  const balanceLabel = (n: number) =>
+    serviceMode
+      ? isRtl
+        ? `${n} ختم`
+        : `${n} stamp${n === 1 ? "" : "s"}`
+      : isRtl
+        ? `${n} من ${business.stampsRequired}`
+        : `${n} / ${business.stampsRequired}`;
+
+  const renderBalance = (cardId: string, balance: number) => {
+    const ready = affordableGifts(business.gifts, balance);
+    const upcoming = nextGift(business.gifts, balance);
+    return (
+      <div className="mt-6" key={`${cardId}-bal`}>
+        <div className="flex items-baseline gap-2">
+          <span className="tnum text-5xl font-extrabold leading-none" data-testid="staff-balance">
+            {balance}
+          </span>
+          <span style={{ color: "var(--dark-card-muted)" }} className="text-sm font-semibold">
+            {isRtl ? "ختم في الرصيد" : "stamps in balance"}
+          </span>
+        </div>
+        {upcoming && (
+          <p style={{ color: "var(--dark-card-muted)" }} className="mt-2 text-sm font-semibold">
+            {isRtl
+              ? `باقي ${upcoming.cost - balance} على ${upcoming.title}`
+              : `${upcoming.cost - balance} more for ${upcoming.title}`}
+          </p>
+        )}
+        {canRedeem && ready.length > 0 && (
+          <div className="mt-4 space-y-2" data-testid="gift-list">
+            {ready.map((g) => (
+              <div key={g.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/8 px-4 py-2.5">
+                <span className="min-w-0 truncate text-sm font-bold">
+                  🎁 {g.title}{" "}
+                  <span style={{ color: "var(--dark-card-muted)" }} className="tnum font-semibold">
+                    · {g.cost}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={giftBusy !== null}
+                  onClick={() => void handleGiveGift(g.id, g.title)}
+                  className="h-9 shrink-0 cursor-pointer rounded-full bg-emerald-500 px-4 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {isRtl ? "سلّم" : "Give"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const handleScannedCode = async (code: string) => {
@@ -415,7 +537,22 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                 }}
                 className="flex flex-col items-center p-7 text-center lg:col-span-6"
               >
-                {tokenError ? (
+                {serviceMode && (
+                  <div className="mb-5 w-full text-start">
+                    <p className="mb-2 text-sm font-bold text-[var(--ink)]">
+                      {isRtl ? "العميل خد إيه؟" : "What did the customer have?"}
+                    </p>
+                    <ServicePicker services={services} picks={qrPicks} onChange={setQrPicks} locale={locale} />
+                  </div>
+                )}
+                {serviceMode && qrStamps < 1 ? (
+                  <div
+                    style={{ backgroundColor: "var(--bg-sheet)", color: "var(--ink-secondary)" }}
+                    className="flex h-[242px] w-[242px] items-center justify-center rounded-3xl p-6 text-sm font-bold leading-relaxed"
+                  >
+                    {isRtl ? "اختار الخدمات والكود هيظهر هنا" : "Pick the services and the code appears here"}
+                  </div>
+                ) : tokenError ? (
                   <div
                     role="alert"
                     style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
@@ -460,9 +597,13 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                 </div>
 
                 <p style={{ color: "var(--ink-secondary)" }} className="mt-4 max-w-xs text-xs font-semibold leading-relaxed">
-                  {isRtl
-                    ? "العميل يمسح الكود بكاميرا موبايله للحصول على ختم الزيارة فوراً"
-                    : "Customer scans with their phone camera to claim 1 stamp immediately"}
+                  {serviceMode
+                    ? isRtl
+                      ? `الكود ده بـ ${qrStamps} ختم — العميل يمسحه بكاميرا موبايله`
+                      : `This code is worth ${qrStamps} stamps — the customer scans it with their camera`
+                    : isRtl
+                      ? "العميل يمسح الكود بكاميرا موبايله للحصول على ختم الزيارة فوراً"
+                      : "Customer scans with their phone camera to claim 1 stamp immediately"}
                 </p>
 
                 <div className="mt-4 flex items-center gap-2.5">
@@ -518,7 +659,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                       : (selectedCustomer.fullName ?? selectedCustomer.phoneDisplay)}
                   </h2>
 
-                  <div className="mt-6 flex items-center justify-between gap-2.5">
+                  {serviceMode ? renderBalance(selectedCard.id, selectedCard.currentStamps) : <div className="mt-6 flex items-center justify-between gap-2.5">
                     {Array.from({ length: business.stampsRequired }, (_, idx) => {
                       const filled = idx < selectedCard.currentStamps;
                       return (
@@ -551,7 +692,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                         </motion.div>
                       );
                     })}
-                  </div>
+                  </div>}
 
                   {toastMsg && (
                     <motion.div
@@ -717,9 +858,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                             }}
                             className="tnum shrink-0 rounded-full px-3 py-1 text-sm font-bold shadow-xs"
                           >
-                            {isRtl
-                              ? `${cardItem.currentStamps} من ${business.stampsRequired}`
-                              : `${cardItem.currentStamps} / ${business.stampsRequired}`}
+                            {balanceLabel(cardItem.currentStamps)}
                           </span>
                         </button>
                       );
@@ -755,13 +894,11 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                       </p>
                     </div>
                     <span className="tnum rounded-full bg-white/12 px-3.5 py-1.5 text-sm font-bold">
-                      {isRtl
-                        ? `${selectedCard.currentStamps} من ${business.stampsRequired}`
-                        : `${selectedCard.currentStamps} / ${business.stampsRequired}`}
+                      {balanceLabel(selectedCard.currentStamps)}
                     </span>
                   </div>
 
-                  <div className="mt-7 flex items-center justify-between gap-2.5">
+                  {serviceMode ? renderBalance(selectedCard.id, selectedCard.currentStamps) : <div className="mt-7 flex items-center justify-between gap-2.5">
                     {Array.from({ length: business.stampsRequired }, (_, idx) => {
                       const filled = idx < selectedCard.currentStamps;
                       return (
@@ -794,7 +931,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                         </motion.div>
                       );
                     })}
-                  </div>
+                  </div>}
 
                   <AnimatePresence>
                     {toastMsg && (
@@ -828,18 +965,37 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                     )}
                   </AnimatePresence>
 
+                  {serviceMode && canStamp && (
+                    <div className="mt-6">
+                      <p style={{ color: "var(--dark-card-muted)" }} className="mb-2 text-sm font-semibold">
+                        {isRtl ? "العميل خد إيه؟" : "What did the customer have?"}
+                      </p>
+                      <ServicePicker services={services} picks={picks} onChange={setPicks} locale={locale} dark />
+                    </div>
+                  )}
+
                   <div className="mt-7 space-y-3">
                     {canStamp && <motion.button
                       type="button"
                       whileTap={reduced ? undefined : { scale: 0.97 }}
+                      disabled={serviceMode && pickedStamps < 1}
+                      data-testid="add-stamp"
                       onClick={() => handleAddStamp(false)}
                       style={{
                         backgroundColor: "var(--accent-soft)",
                         color: "var(--accent-soft-ink)",
                       }}
-                      className="flex h-[58px] w-full cursor-pointer items-center justify-center rounded-full text-lg font-extrabold"
+                      className="flex h-[58px] w-full cursor-pointer items-center justify-center rounded-full text-lg font-extrabold disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {t.staff.addStamp}
+                      {serviceMode
+                        ? pickedStamps > 0
+                          ? isRtl
+                            ? `أضف ${pickedStamps} ختم`
+                            : `Add ${pickedStamps} stamp${pickedStamps === 1 ? "" : "s"}`
+                          : isRtl
+                            ? "اختار الخدمات الأول"
+                            : "Pick services first"
+                        : t.staff.addStamp}
                     </motion.button>}
 
                     {canRedeem && selectedCard.rewardsAvailable > 0 && (

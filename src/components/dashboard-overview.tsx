@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Clock, Gift, Printer, QrCode, RefreshCw, Sparkles, UserPlus, Users, X } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
+import { programSummary, progressLabel } from "@/lib/catalog";
 import { useAppState } from "@/lib/design-context";
 import { WhatsAppReminderButton } from "@/components/whatsapp-reminder-button";
 import { IndustryEmblem } from "./industry-icons";
@@ -65,7 +66,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
   }, [showQrModal]);
 
   const shopName = isRtl ? business.nameAr : business.name;
-  const rewardTitle = isRtl ? business.rewardTitleAr : business.rewardTitle;
+  const svc = business.stampMode === "service";
 
   const cardsById = new Map(state.cards.map((c) => [c.id, c]));
   const customersById = new Map(state.customers.map((c) => [c.id, c]));
@@ -196,7 +197,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
             <div className="relative z-10">
               <h2 className="text-xl font-bold leading-snug sm:text-2xl">{t.dashboard.quickActionTitle}</h2>
               <p style={{ color: "var(--dark-card-muted)" }} className="mt-1.5 text-sm font-medium">
-                {shopName} · {business.stampsRequired} {t.card.visits} = {rewardTitle}
+                {shopName} · {programSummary(business, locale, t.card.visits)}
               </p>
             </div>
             <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2.5">
@@ -235,16 +236,22 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
           <section aria-labelledby="almost-title" data-testid="almost-list">
             <h2 id="almost-title" className="mb-1 flex items-center gap-2 text-lg font-bold text-[var(--ink)]">
               <Gift className="h-5 w-5" />
-              {isRtl ? "فاضله ختم على الهدية" : "One stamp from a gift"}
+              {svc ? (isRtl ? "قريبين من هدية" : "Close to a gift") : isRtl ? "فاضله ختم على الهدية" : "One stamp from a gift"}
               <span style={{ color: "var(--ink-muted)" }} className="tnum text-sm">({almost.length})</span>
             </h2>
             <p style={{ color: "var(--ink-muted)" }} className="mb-3 text-xs font-medium">
-              {isRtl ? "فكّرهم إن الزيارة الجاية عليها هدية." : "Remind them their next visit earns a gift."}
+              {svc
+                ? isRtl
+                  ? "فاضلهم ختمين أو أقل على أرخص هدية."
+                  : "Two stamps or fewer from the cheapest gift."
+                : isRtl
+                  ? "فكّرهم إن الزيارة الجاية عليها هدية."
+                  : "Remind them their next visit earns a gift."}
             </p>
             <div style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }} className="divide-y divide-[var(--border)] px-4">
               {almost.length === 0 ? (
                 <p style={{ color: "var(--ink-muted)" }} className="py-8 text-center text-sm font-semibold">
-                  {isRtl ? "مفيش حد قريب من الهدية دلوقتي" : "Nobody is one stamp away right now"}
+                  {isRtl ? "مفيش حد قريب من الهدية دلوقتي" : svc ? "Nobody is close to a gift right now" : "Nobody is one stamp away right now"}
                 </p>
               ) : (
                 almost.slice(0, 8).map(({ card, cust }) => {
@@ -254,7 +261,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-[var(--ink)]">{name}</p>
                         <p style={{ color: "var(--ink-muted)" }} className="tnum text-xs font-semibold">
-                          {isRtl ? `${card.currentStamps} من ${business.stampsRequired}` : `${card.currentStamps} / ${business.stampsRequired}`}
+                          {progressLabel(business, card.currentStamps, locale)}
                         </p>
                       </div>
                       <WhatsAppReminderButton business={business} card={card} customer={cust} compact />
@@ -318,7 +325,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
               </button>
               <h3 className="text-2xl font-bold text-[var(--ink)]">{shopName}</h3>
               <p style={{ color: "var(--ink-muted)" }} className="mt-1 text-base font-medium">
-                {business.stampsRequired} {t.card.visits} = {rewardTitle}
+                {programSummary(business, locale, t.card.visits)}
               </p>
               <div className="mx-auto mt-6 inline-block rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
                 <QrCodeSvg value={enrollmentUrl} size={196} label={`Join ${shopName} QR`} />

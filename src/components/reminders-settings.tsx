@@ -60,6 +60,16 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
     <div className="space-y-8">
       <h1 className="text-3xl font-bold text-[var(--ink)]">{t.reminders.title}</h1>
 
+      {!state.features.reminders ? (
+        <p
+          data-testid="reminders-locked"
+          className="max-w-2xl rounded-2xl bg-[var(--bg-subtle)] px-5 py-4 text-sm font-medium text-[var(--ink-secondary)]"
+        >
+          {isRtl
+            ? "التذكيرات مش ضمن باقتك الحالية. كلّمنا لو عايز تضيفها."
+            : "Reminders aren't in your current plan. Contact us to add them."}
+        </p>
+      ) : (
       <div className="grid gap-7 xl:grid-cols-12 xl:items-start">
         {/* Left: Ultra-Simple Reminder Controls (No Industry Preset Clutter) */}
         {canSettings && (
@@ -292,6 +302,7 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
           )}
         </div>
       </div>
+      )}
 
       {canReports && (
         <div className="max-w-4xl">

@@ -7,6 +7,7 @@ import { WalaaMark } from "./walaa-mark";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
+import { affordableGifts, nextGift } from "@/lib/catalog";
 import type { Business, DesignDirection, Locale } from "@/lib/types";
 
 interface LoyaltyCardProps {
@@ -39,6 +40,15 @@ export function LoyaltyCard({
   const rewardTitle = isRtl ? business.rewardTitleAr : business.rewardTitle;
   const remaining = Math.max(0, business.stampsRequired - currentStamps);
   const hasReward = rewardsAvailable > 0;
+
+  const serviceMode = business.stampMode === "service";
+  const ready = serviceMode ? affordableGifts(business.gifts, currentStamps) : [];
+  const upcoming = serviceMode ? nextGift(business.gifts, currentStamps) : null;
+  const bestReady = ready[ready.length - 1] ?? null;
+  const giftTitle = upcoming?.title ?? bestReady?.title ?? "";
+  const target = upcoming?.cost ?? bestReady?.cost ?? 0;
+  const pct = target > 0 ? Math.min(100, Math.round((currentStamps / target) * 100)) : 0;
+  const toGo = upcoming ? upcoming.cost - currentStamps : 0;
 
   const slots = Array.from({ length: business.stampsRequired }, (_, idx) => idx < currentStamps);
 
@@ -123,14 +133,72 @@ export function LoyaltyCard({
           </div>
         </div>
 
-        {hasReward && (
+        {serviceMode && ready.length > 0 && (
+          <span className="shrink-0 rounded-full bg-emerald-500 px-3.5 py-1 text-xs font-bold text-white shadow-sm">
+            {isRtl ? `🎁 ${ready.length} هدية متاحة` : `🎁 ${ready.length} gift${ready.length > 1 ? "s" : ""} ready`}
+          </span>
+        )}
+        {!serviceMode && hasReward && (
           <span className="shrink-0 rounded-full bg-emerald-500 px-3.5 py-1 text-xs font-bold text-white shadow-sm">
             {t.card.rewardsReadyCount.replace("{n}", String(rewardsAvailable))}
           </span>
         )}
       </div>
 
+      {serviceMode && (
+        <div className="relative z-10 mt-7">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p style={{ color: "rgba(205, 224, 250, 0.72)" }} className="text-xs font-semibold">
+                {isRtl ? "رصيد الأختام" : "Stamp balance"}
+              </p>
+              <motion.p
+                key={currentStamps}
+                initial={highlightNewest && !reduced ? { scale: 0.8, opacity: 0.5 } : false}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={springs.bouncy}
+                className="tnum mt-1 text-5xl font-extrabold leading-none text-white"
+                data-testid="stamp-balance"
+              >
+                {currentStamps}
+              </motion.p>
+            </div>
+            <IndustryStampSeal category={business.category} className="h-10 w-10 text-[#CDE0FA]" />
+          </div>
+          <div
+            className="mt-5 h-3 w-full overflow-hidden rounded-full"
+            style={{ backgroundColor: "rgba(8, 10, 15, 0.64)", border: "1px solid rgba(205, 224, 250, 0.13)" }}
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <motion.div
+              initial={reduced ? false : { width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={springs.gentle}
+              className="h-full rounded-full"
+              style={{ background: "linear-gradient(90deg, #92BCF2 0%, #F2F7FF 100%)" }}
+            />
+          </div>
+          <p style={{ color: upcoming ? "#BFD8FA" : "#6EE7B7" }} className="mt-3 text-sm font-semibold">
+            {!business.gifts?.length
+              ? isRtl
+                ? "اجمع أختام مع كل خدمة"
+                : "Collect stamps with every service"
+              : upcoming
+                ? isRtl
+                  ? `باقي ${toGo} ختم على ${upcoming.title}`
+                  : `${toGo} more for ${upcoming.title}`
+                : isRtl
+                  ? "تقدر تاخد أي هدية دلوقتي"
+                  : "Every gift is unlocked"}
+          </p>
+        </div>
+      )}
+
       {/* Middle Row: Recessed Machined Wells -> Sculpted Platinum-Ice Coin Seals */}
+      {!serviceMode && (
       <div className="relative z-10 mt-7">
         <div className={cn("grid gap-2.5 sm:gap-3", gridColsClass)}>
           {slots.map((filled, idx) => {
@@ -200,6 +268,7 @@ export function LoyaltyCard({
           </p>
         </div>
       </div>
+      )}
 
       {/* Tapered Platinum-Ice Hairline Divider */}
       <div
@@ -215,9 +284,11 @@ export function LoyaltyCard({
       <div className="relative z-10 mt-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p style={{ color: "rgba(205, 224, 250, 0.72)" }} className="text-xs font-semibold">
-            {t.card.nextReward}
+            {serviceMode && !upcoming && bestReady ? (isRtl ? "هديتك" : "Your gift") : t.card.nextReward}
           </p>
-          <p className="mt-0.5 truncate text-lg font-bold text-white">{rewardTitle}</p>
+          <p className="mt-0.5 truncate text-lg font-bold text-white">
+            {serviceMode ? giftTitle || (isRtl ? "هدايا المحل قريبًا" : "Gifts coming soon") : rewardTitle}
+          </p>
         </div>
         <WalaaMark variant="light" className="h-10 w-10 shrink-0 sm:h-11 sm:w-11" />
       </div>

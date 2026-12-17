@@ -9,9 +9,11 @@ import { LoyaltyCard } from "@/components/loyalty-card";
 import { QrCodeSvg } from "@/components/qr-code";
 import { NumberField } from "@/components/number-field";
 import { OwnerAccount } from "@/components/owner-account";
+import { FeatureSwitches } from "@/components/feature-switches";
 
 export default function ProgramSettingsPage() {
   const { activeBusiness, updateBusiness, flushBusinessSaves, direction, locale } = useAppState();
+  const serviceMode = activeBusiness.stampMode === "service";
   const isRtl = locale === "ar";
   const t = getCopy(locale);
   const [saved, setSaved] = useState(false);
@@ -72,6 +74,16 @@ export default function ProgramSettingsPage() {
             </div>
           </div>
 
+          {serviceMode ? (
+            <p className="rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 text-sm font-medium text-[var(--ink-secondary)]">
+              {isRtl
+                ? "الأختام حسب الخدمة شغّالة: عدد الأختام والهدايا بتتظبط من صفحة "
+                : "Stamps per service is on: stamps and gifts are set on the "}
+              <Link href="/dashboard/menu" className="font-bold text-[var(--ink)] underline">
+                {isRtl ? "المنيو والهدايا" : "Menu & gifts page"}
+              </Link>
+            </p>
+          ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="stamps-req" className="mb-2 block text-sm font-bold text-[var(--ink)]">
@@ -109,6 +121,7 @@ export default function ProgramSettingsPage() {
               />
             </div>
           </div>
+          )}
 
           <button
             type="button"
@@ -173,7 +186,11 @@ export default function ProgramSettingsPage() {
         <div className="min-w-0 space-y-4 xl:col-span-6">
           <LoyaltyCard
             business={activeBusiness}
-            currentStamps={Math.max(1, activeBusiness.stampsRequired - 1)}
+            currentStamps={
+              serviceMode
+                ? Math.max(1, (activeBusiness.gifts?.[0]?.cost ?? 4) - 2)
+                : Math.max(1, activeBusiness.stampsRequired - 1)
+            }
             rewardsAvailable={0}
             direction={direction}
             locale={locale}
@@ -197,6 +214,8 @@ export default function ProgramSettingsPage() {
           </div>
         </div>
       </div>
+
+      <FeatureSwitches />
 
       <OwnerAccount />
     </div>

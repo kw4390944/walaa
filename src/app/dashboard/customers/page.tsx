@@ -6,6 +6,7 @@ import { Eraser, MessageCircle, Plus, Search, Trash2, UserPlus, X } from "lucide
 import { cardPath } from "@/lib/card-storage";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
+import { progressLabel } from "@/lib/catalog";
 import { useAppState } from "@/lib/design-context";
 
 export default function CustomersPage() {
@@ -330,10 +331,10 @@ export default function CustomersPage() {
                   <div className="text-end">
                     <p className="tnum text-base font-bold text-[var(--ink)]">
                       {isRtl ? (
-                        `${card.currentStamps} من ${activeBusiness.stampsRequired}`
+                        progressLabel(activeBusiness, card.currentStamps, "ar")
                       ) : (
                         <span dir="ltr" className="bidi-ltr inline-block">
-                          {card.currentStamps} / {activeBusiness.stampsRequired}
+                          {progressLabel(activeBusiness, card.currentStamps, "en")}
                         </span>
                       )}
                     </p>

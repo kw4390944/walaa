@@ -75,6 +75,7 @@ function headline(e: ActivityEvent, locale: Locale) {
       return n === 1 ? "Stamp added" : `${n} stamps added`;
     }
     case "redeem":
+      if (e.details?.gift) return ar ? `استلم ${e.details.gift.title}` : `Got ${e.details.gift.title}`;
       return ar ? "استلم هديته" : "Redeemed a gift";
     case "join":
       return ar ? "عميل جديد" : "New client";
@@ -175,6 +176,20 @@ function EventRow({ e, locale }: { e: ActivityEvent; locale: Locale }) {
           )}
           {(e.kind === "stamp" || e.kind === "join") && (
             <DetailRow k={ar ? "الطريقة" : "How"} v={label(SOURCE_LABEL, e.source, locale)} />
+          )}
+          {e.kind === "stamp" && e.details?.services && e.details.services.length > 0 && (
+            <DetailRow
+              k={ar ? "الخدمات" : "Services"}
+              v={e.details.services
+                .map((x) => `${x.name}${x.qty > 1 ? ` ×${x.qty}` : ""} (+${x.stamps * x.qty})`)
+                .join(ar ? "، " : ", ")}
+            />
+          )}
+          {e.kind === "redeem" && e.details?.gift && (
+            <DetailRow
+              k={ar ? "الهدية" : "Gift"}
+              v={`${e.details.gift.title} · ${e.details.gift.cost} ${ar ? "ختم" : "stamps"}`}
+            />
           )}
           {e.kind === "stamp" && e.stampsAfter != null && (
             <DetailRow

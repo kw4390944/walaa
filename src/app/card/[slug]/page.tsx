@@ -4,6 +4,7 @@ import React, { use, useEffect, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import { parsePublicExtras } from "@/lib/catalog";
 import {
   CARD_TOKEN_RE,
   applyCardManifest,
@@ -42,6 +43,7 @@ function mapRemoteBusiness(b: Record<string, unknown>): Business {
     birthdayRemindersEnabled: false,
     birthdayMessage: "",
     birthdayMessageAr: "",
+    ...parsePublicExtras(b),
   };
 }
 
@@ -65,7 +67,27 @@ function mapRemoteCard(c: Record<string, unknown>): LoyaltyCardRecord {
 
 type Banner = { tone: "success" | "warning"; text: string } | null;
 
-function claimBanner(code: string | undefined, ok: boolean, unlocked: boolean, ar: boolean): Banner {
+function claimBanner(
+  code: string | undefined,
+  ok: boolean,
+  unlocked: boolean,
+  ar: boolean,
+  delta = 1,
+  gift: string | null = null,
+): Banner {
+  if (ok && (gift || delta > 1)) {
+    // Stamps per service: say how many, and the gift it unlocked
+    return {
+      tone: "success",
+      text: gift
+        ? ar
+          ? `+${delta} ختم ✓ — تقدر تاخد ${gift} 🎁`
+          : `+${delta} stamps ✓ — ${gift} is ready 🎁`
+        : ar
+          ? `+${delta} ختم اتضافوا لرصيدك ✓`
+          : `+${delta} stamps added ✓`,
+    };
+  }
   if (ok) {
     return {
       tone: "success",
@@ -188,7 +210,14 @@ export default function CustomerCardPage({
             setBanner(
               claimErr || !claimRes
                 ? claimBanner(undefined, false, false, ar)
-                : claimBanner(claimRes.code, Boolean(claimRes.ok), Boolean(claimRes.rewardUnlocked), ar),
+                : claimBanner(
+                    claimRes.code,
+                    Boolean(claimRes.ok),
+                    Boolean(claimRes.rewardUnlocked),
+                    ar,
+                    Number(claimRes.delta ?? 1),
+                    claimRes.gift ? String(claimRes.gift) : null,
+                  ),
             );
           }
         }
