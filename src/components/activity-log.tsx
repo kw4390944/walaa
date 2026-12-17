@@ -20,7 +20,8 @@ const SOURCE_LABEL: Record<string, { ar: string; en: string }> = {
 const NOTIF_KIND: Record<string, { ar: string; en: string }> = {
   stamp_added: { ar: "إشعار «اتضاف ختم»", en: "“Stamp added” alert" },
   reward_unlocked: { ar: "إشعار «الهدية جاهزة»", en: "“Gift ready” alert" },
-  inactivity_reminder: { ar: "تذكير «وحشتنا»", en: "“We miss you” reminder" },
+  inactivity_reminder: { ar: "تذكير بميعاده", en: "Come-back reminder" },
+  miss_you: { ar: "رسالة «وحشتنا»", en: "“We miss you” message" },
   birthday: { ar: "تهنئة عيد ميلاد", en: "Birthday greeting" },
 };
 
@@ -80,11 +81,11 @@ function headline(e: ActivityEvent, locale: Locale) {
     case "join":
       return ar ? "عميل جديد" : "New client";
     case "notification":
-      return e.channel === "whatsapp"
-        ? ar
-          ? "تذكير على واتساب"
-          : "WhatsApp reminder"
-        : label(NOTIF_KIND, e.notificationKind, locale);
+      if (e.channel === "whatsapp") {
+        if (e.notificationKind === "miss_you") return ar ? "«وحشتنا» على واتساب" : "“We miss you” on WhatsApp";
+        return ar ? "تذكير على واتساب" : "WhatsApp reminder";
+      }
+      return label(NOTIF_KIND, e.notificationKind, locale);
   }
 }
 

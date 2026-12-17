@@ -35,6 +35,12 @@ export interface Business {
   birthdayMessageAr: string;
   /** Hour of the day (Cairo, 0-23) when automatic reminders go out */
   reminderHour?: number;
+  /** Learn each client's rhythm (usual gap and time of day) for reminders */
+  smartReminders?: boolean;
+  /** One "we miss you" after the reminder, then nothing until they come back */
+  missYouEnabled?: boolean;
+  missYouMessage?: string;
+  missYouMessageAr?: string;
   /** Prepared for future v2 geofencing / Wallet pass locations — not active in MVP */
   latitude?: number | null;
   longitude?: number | null;
@@ -134,6 +140,12 @@ export interface LoyaltyCardRecord {
   stampCode?: string;
   /** Customer allowed notifications on at least one device */
   hasPush?: boolean;
+  /** Due list only: 1 = reminder, 2 = "we miss you" */
+  reminderStage?: 1 | 2;
+  /** Due list only: days away that made this client due */
+  reminderDays?: number;
+  /** Due list only: the days come from the client's own visit pattern */
+  reminderLearned?: boolean;
 }
 
 export interface ActivityTransaction {
@@ -159,7 +171,7 @@ export interface NotificationDeliveryLog {
   businessId: string;
   customerName: string;
   customerNameAr: string;
-  kind: "inactivity_reminder" | "reward_unlocked" | "birthday" | "stamp_added";
+  kind: "inactivity_reminder" | "miss_you" | "reward_unlocked" | "birthday" | "stamp_added";
   channel: "web_push" | "whatsapp";
   status: "sent" | "expired" | "failed" | "skipped" | "queued" | "sending";
   preview: string;

@@ -274,6 +274,12 @@ function mapServerCard(row: Record<string, unknown>, inactivityDays: number) {
         : "scheduled",
     daysSinceLastVisit: days,
   };
+  const stage = Number(row.reminderStage ?? 0);
+  if (stage === 1 || stage === 2) {
+    card.reminderStage = stage;
+    card.reminderDays = Number(row.reminderDays ?? inactivityDays);
+    card.reminderLearned = Boolean(row.reminderLearned);
+  }
   return { customer, card };
 }
 
@@ -540,6 +546,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           reminderMessage: String(b.reminder_message ?? ""),
           reminderMessageAr: String(b.reminder_message_ar ?? ""),
           reminderHour: Number(b.reminder_hour ?? 18),
+          smartReminders: b.smart_reminders !== false,
+          missYouEnabled: b.miss_you_enabled !== false,
+          missYouMessage: String(b.miss_you_message ?? ""),
+          missYouMessageAr: String(b.miss_you_message_ar ?? ""),
           birthdayRemindersEnabled: false,
           birthdayMessage: "",
           birthdayMessageAr: "",
@@ -570,6 +580,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const customerById = new Map<string, CustomerProfile>();
         const cardById = new Map<string, LoyaltyCardRecord>();
         for (const row of [...rawCards, ...rawDue]) {
+          // Due rows come last so their reminder stage is kept
           const { customer, card } = mapServerCard(row, mappedBiz.inactivityDays);
           customerById.set(customer.id, customer);
           cardById.set(card.id, card);
@@ -663,10 +674,34 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    const { reminderHour, ...patch } = pendingPatchRef.current as Partial<Business>;
+    const { reminderHour, smartReminders, missYouEnabled, missYouMessage, missYouMessageAr, ...patch } =
+      pendingPatchRef.current as Partial<Business>;
     pendingPatchRef.current = {};
     const sb = getBrowserSupabase();
     if (!sb || !isOwnerAuthenticated) return true;
+    if (
+      smartReminders !== undefined ||
+      missYouEnabled !== undefined ||
+      missYouMessage !== undefined ||
+      missYouMessageAr !== undefined
+    ) {
+      const { data: optRes, error: optErr } = await sb.rpc("owner_set_reminder_options", {
+        p_smart: smartReminders ?? null,
+        p_miss_you: missYouEnabled ?? null,
+        p_miss_you_message: missYouMessage ?? null,
+        p_miss_you_message_ar: missYouMessageAr ?? null,
+      });
+      if (optErr || !optRes?.ok) {
+        reportError(
+          optRes?.code === "INVALID_MESSAGE" ? "اكتب نص رسالة «وحشتنا» (لحد ٥٠٠ حرف)" : "ماقدرناش نحفظ إعدادات التذكير",
+          optRes?.code === "INVALID_MESSAGE"
+            ? "Write the “we miss you” message (up to 500 characters)"
+            : "Couldn't save the reminder settings",
+        );
+        void syncFromSupabase();
+        return false;
+      }
+    }
     if (reminderHour !== undefined) {
       const { data: hourRes, error: hourErr } = await sb.rpc("owner_set_reminder_hour", { p_hour: reminderHour });
       if (hourErr || !hourRes?.ok) {
@@ -1329,7 +1364,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       });
       setCards((prev) => {
         const incoming = new Map(mapped.map((m) => [m.card.id, m.card]));
-        const next = prev.map((c) => incoming.get(c.id) ?? c);
+        // Rows from other lists don't carry the due list's reminder stage: keep it
+        const next = prev.map((c) => {
+          const inc = incoming.get(c.id);
+          if (!inc) return c;
+          return inc.reminderStage
+            ? inc
+            : { ...inc, reminderStage: c.reminderStage, reminderDays: c.reminderDays, reminderLearned: c.reminderLearned };
+        });
         for (const m of mapped) if (!prev.some((c) => c.id === m.card.id)) next.push(m.card);
         return next;
       });
@@ -1380,7 +1422,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const markWhatsappReminded = useCallback<AppStateContextValue["markWhatsappReminded"]>(
     async (cardId) => {
       setDueCardIds((prev) => (prev ? prev.filter((id) => id !== cardId) : prev));
-      setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, reminderStatus: "sent" } : c)));
+      setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, reminderStatus: "sent", reminderStage: undefined } : c)));
       const sb = getBrowserSupabase();
       if (!sb || !isOwnerAuthenticated || !isLiveCardId(cardId)) return true;
       const { data, error } = await sb.rpc("owner_mark_whatsapp_reminded", { p_card_id: cardId });

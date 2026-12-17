@@ -24,7 +24,14 @@ export function WhatsAppReminderButton({
   const shop = isRtl ? business.nameAr : business.name;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const hasLink = /^[0-9a-f]{32}$/i.test(card.qrToken);
-  const message = renderReminderTemplate(isRtl ? business.reminderMessageAr : business.reminderMessage, shop);
+  const missYou = card.reminderStage === 2;
+  const template = missYou
+    ? (isRtl ? business.missYouMessageAr : business.missYouMessage) ||
+      (isRtl ? business.reminderMessageAr : business.reminderMessage)
+    : isRtl
+      ? business.reminderMessageAr
+      : business.reminderMessage;
+  const message = renderReminderTemplate(template, shop);
   const text = hasLink
     ? `${message}\n\n${isRtl ? "بطاقتك:" : "Your card:"} ${origin}${cardPath(business.slug, card.qrToken)}`
     : message;

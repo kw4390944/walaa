@@ -30,7 +30,7 @@ let lastEnqueueAt = 0;
 /**
  * Sends queued notifications. Safe to call by anyone, any time: it only queues
  * reminders that are due (once per client absence) and sends what is already queued.
- * Called after each stamp, and every hour by the database schedule (see supabase/setup).
+ * Called after each stamp, and every 15 minutes by the database schedule (see supabase/setup).
  */
 async function flush() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -87,7 +87,7 @@ async function flush() {
               await webpush.sendNotification(
                 { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
                 payload,
-                { TTL: 60 * 60 * 24, urgency: msg.kind === "inactivity_reminder" ? "low" : "normal" },
+                { TTL: 60 * 60 * 24, urgency: msg.kind === "inactivity_reminder" || msg.kind === "miss_you" ? "low" : "normal" },
               );
               delivered++;
             } catch (err) {
