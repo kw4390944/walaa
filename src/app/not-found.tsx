@@ -29,11 +29,11 @@ export default function NotFound() {
         </h1>
         <p style={{ color: "var(--ink-secondary)" }} className="mt-2 text-sm font-medium">
           {isRtl
-            ? "تأكد من رابط المحل أو ارجع إلى لوحة التحكم."
-            : "Check the shop link or return to your dashboard."}
+            ? "تأكد من رابط المحل أو امسح كود المحل تاني."
+            : "Check the shop link or scan the shop's code again."}
         </p>
-        <Link href="/dashboard" className="btn-primary mt-6 h-12 px-6 text-sm">
-          <span>{isRtl ? "العودة للوحة التحكم" : "Back to dashboard"}</span>
+        <Link href="/" className="btn-primary mt-6 h-12 px-6 text-sm">
+          <span>{isRtl ? "الرجوع للرئيسية" : "Go home"}</span>
           <ArrowRight className="h-4 w-4 rtl:rotate-180" />
         </Link>
       </div>

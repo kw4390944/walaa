@@ -4,6 +4,16 @@ import React, { use, useEffect, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import {
+  CARD_TOKEN_RE,
+  applyCardManifest,
+  cacheCard,
+  cardPath,
+  forgetCard,
+  getCachedCard,
+  getSavedCardToken,
+  saveCardToken,
+} from "@/lib/card-storage";
 import { CustomerCardView } from "@/components/customer-card-view";
 import type { Business, BusinessCategory, LoyaltyCardRecord } from "@/lib/types";
 
@@ -51,6 +61,54 @@ function mapRemoteCard(c: Record<string, unknown>): LoyaltyCardRecord {
   };
 }
 
+type Banner = { tone: "success" | "warning"; text: string } | null;
+
+function claimBanner(code: string | undefined, ok: boolean, unlocked: boolean, ar: boolean): Banner {
+  if (ok) {
+    return {
+      tone: "success",
+      text: unlocked
+        ? ar
+          ? "مبروك! اكتملت بطاقتك ومكافأتك جاهزة الآن 🎁"
+          : "Congrats! Your reward is unlocked! 🎁"
+        : ar
+          ? "تم إضافة ختم الزيارة بنجاح ✓"
+          : "Visit stamp added ✓",
+    };
+  }
+  switch (code) {
+    case "ALREADY_USED":
+    case "EXPIRED":
+      return {
+        tone: "warning",
+        text: ar
+          ? "الكود ده اتستخدم أو انتهى — اطلب من المحل يحدّث الكود وامسحه تاني"
+          : "This code was already used or expired — ask the shop to refresh it and scan again",
+      };
+    case "COOLDOWN_ACTIVE":
+      return {
+        tone: "warning",
+        text: ar
+          ? "اتسجل لك ختم من شوية — الختم الجاي في زيارتك الجاية"
+          : "You were stamped just now — your next stamp comes on your next visit",
+      };
+    case "INVALID_TOKEN":
+      return {
+        tone: "warning",
+        text: ar
+          ? "الكود ده مش تبع المحل ده — امسح كود المحل اللي انت فيه"
+          : "This code belongs to a different shop — scan the code of the shop you're in",
+      };
+    default:
+      return {
+        tone: "warning",
+        text: ar
+          ? "ماقدرناش نضيف الختم — اتأكد من النت وامسح الكود تاني"
+          : "Couldn't add the stamp — check your connection and scan again",
+      };
+  }
+}
+
 export default function CustomerCardPage({
   params,
 }: {
@@ -63,21 +121,28 @@ export default function CustomerCardPage({
 
   const [remoteBusiness, setRemoteBusiness] = useState<Business | null>(null);
   const [remoteCard, setRemoteCard] = useState<LoyaltyCardRecord | null>(null);
-  const [claimBanner, setClaimBanner] = useState<string | null>(null);
+  const [banner, setBanner] = useState<Banner>(null);
   const [loading, setLoading] = useState<boolean>(() => isSupabaseConfigured());
-  const [missing, setMissing] = useState(false);
+  const [offlineSince, setOfflineSince] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
       setLoading(false);
       return;
     }
+    const ar = locale === "ar";
+    const search = new URLSearchParams(window.location.search);
+    const claimToken = search.get("claim");
+    const isPreviewParam = search.get("preview") === "1";
+    const urlToken = search.get("t");
 
-    const search = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
-    const claimToken = search?.get("claim") ?? null;
-    const isPreviewParam = search?.get("preview") === "1";
-    const savedToken =
-      typeof window !== "undefined" ? window.localStorage.getItem(`walaa_card_token_${slug}`) : null;
+    // A card link (?t=…) restores the card on this device / home-screen app
+    if (urlToken && CARD_TOKEN_RE.test(urlToken)) {
+      saveCardToken(slug, urlToken.toLowerCase());
+    }
+    const savedToken = getSavedCardToken(slug);
 
     // Owner previewing their own shop's card cleanly (never crashes on 0 clients)
     if (!savedToken && !claimToken && (isPreviewParam || isOwnerAuthenticated) && localMatch) {
@@ -90,6 +155,18 @@ export default function CustomerCardPage({
       return;
     }
 
+    // Keep the token in the address so "Add to Home Screen" always opens this card
+    window.history.replaceState(null, "", cardPath(slug, savedToken));
+
+    // Show the last saved copy instantly (and when offline)
+    const cached = getCachedCard(slug);
+    if (cached) {
+      setRemoteBusiness(mapRemoteBusiness(cached.business));
+      setRemoteCard(mapRemoteCard(cached.card));
+      setLoading(false);
+    }
+    applyCardManifest(slug, savedToken, cached ? String(cached.business.nameAr ?? cached.business.name ?? "") : null);
+
     const sb = getBrowserSupabase();
     if (!sb) {
       setLoading(false);
@@ -99,61 +176,49 @@ export default function CustomerCardPage({
     let cancelled = false;
     (async () => {
       try {
-        // If arrived from scanning the shop's live single-use QR, claim +1 stamp atomically
         if (claimToken) {
-          const { data: claimRes } = await sb.rpc("public_claim_stamp_token", {
+          const { data: claimRes, error: claimErr } = await sb.rpc("public_claim_stamp_token", {
             p_token: claimToken,
             p_card_qr_token: savedToken,
           });
-          if (!cancelled && claimRes) {
-            if (claimRes.ok) {
-              setClaimBanner(
-                claimRes.rewardUnlocked
-                  ? locale === "ar"
-                    ? "مبروك! اكتملت بطاقتك ومكافأتك جاهزة الآن"
-                    : "Congrats! Your reward is unlocked!"
-                  : locale === "ar"
-                    ? "تم إضافة ختم الزيارة بنجاح ✓"
-                    : "Visit stamp added ✓",
-              );
-            } else if (claimRes.code === "ALREADY_USED" || claimRes.code === "EXPIRED") {
-              setClaimBanner(
-                locale === "ar"
-                  ? "انتهت صلاحية كود الختم — اطلب من المحل تحديث الكود"
-                  : "This stamp QR expired — ask the shop to refresh it",
-              );
-            } else if (claimRes.code === "COOLDOWN_ACTIVE") {
-              setClaimBanner(
-                locale === "ar"
-                  ? "اتسجل لك ختم من شوية — تقدر تاخد الختم الجاي في زيارتك الجاية"
-                  : "You were stamped just now — your next stamp comes on your next visit",
-              );
-            }
-          }
-          if (typeof window !== "undefined") {
-            window.history.replaceState(null, "", `/card/${slug}`);
+          if (!cancelled) {
+            setBanner(
+              claimErr || !claimRes
+                ? claimBanner(undefined, false, false, ar)
+                : claimBanner(claimRes.code, Boolean(claimRes.ok), Boolean(claimRes.rewardUnlocked), ar),
+            );
           }
         }
 
-        const { data, error } = await sb.rpc("public_get_card_by_token", {
-          p_qr_token: savedToken,
-        });
+        const { data, error } = await sb.rpc("public_get_card_by_token", { p_qr_token: savedToken });
         if (cancelled) return;
-        if (error || !data || !data.ok || !data.card || !data.business) {
-          if (typeof window !== "undefined") {
-            window.localStorage.removeItem(`walaa_card_token_${slug}`);
-          }
-          if (!localMatch) {
-            router.replace(`/join/${slug}`);
-            return;
-          }
-          setMissing(false);
-        } else {
-          setRemoteBusiness(mapRemoteBusiness(data.business as Record<string, unknown>));
-          setRemoteCard(mapRemoteCard(data.card as Record<string, unknown>));
+
+        if (!error && data && data.ok === false && (data.error === "NOT_FOUND" || data.error === "INVALID_TOKEN")) {
+          // The shop deleted this card: only now is it safe to forget it
+          forgetCard(slug);
+          router.replace(`/join/${slug}`);
+          return;
         }
+
+        if (error || !data || !data.ok || !data.card || !data.business) {
+          // Network or server trouble: keep the saved card, never delete it
+          if (cached) setOfflineSince(cached.savedAt);
+          else setLoadFailed(true);
+          return;
+        }
+
+        const biz = data.business as Record<string, unknown>;
+        const card = data.card as Record<string, unknown>;
+        cacheCard(slug, biz, card);
+        setRemoteBusiness(mapRemoteBusiness(biz));
+        setRemoteCard(mapRemoteCard(card));
+        setOfflineSince(null);
+        setLoadFailed(false);
+        applyCardManifest(slug, savedToken, String(biz.nameAr ?? biz.name ?? ""));
       } catch {
-        if (!cancelled && !localMatch) setMissing(true);
+        if (cancelled) return;
+        if (cached) setOfflineSince(cached.savedAt);
+        else if (!localMatch) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -162,7 +227,31 @@ export default function CustomerCardPage({
     return () => {
       cancelled = true;
     };
-  }, [slug, localMatch, isOwnerAuthenticated, locale, router]);
+    // locale only affects banner wording; re-running would re-claim
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, localMatch, isOwnerAuthenticated, router, reloadKey]);
+
+  // Refresh the card when the app comes back to the foreground (e.g. reopened from home screen)
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const token = getSavedCardToken(slug);
+      const sb = getBrowserSupabase();
+      if (!token || !sb) return;
+      void sb.rpc("public_get_card_by_token", { p_qr_token: token }).then(({ data, error }) => {
+        if (error || !data?.ok || !data.card || !data.business) return;
+        cacheCard(slug, data.business, data.card);
+        setRemoteBusiness(mapRemoteBusiness(data.business));
+        setRemoteCard(mapRemoteCard(data.card));
+        setOfflineSince(null);
+      });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [slug]);
+
+  const isRtl = locale === "ar";
 
   if (loading) {
     return (
@@ -172,7 +261,31 @@ export default function CustomerCardPage({
     );
   }
 
-  if (missing || (!remoteBusiness && !localMatch)) {
+  if (loadFailed && !remoteBusiness) {
+    return (
+      <main className="mx-auto flex min-h-[calc(100dvh-96px)] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-lg font-bold text-[var(--ink)]">
+          {isRtl ? "ماقدرناش نفتح بطاقتك دلوقتي" : "We couldn't open your card right now"}
+        </p>
+        <p style={{ color: "var(--ink-secondary)" }} className="text-sm font-medium">
+          {isRtl ? "بطاقتك محفوظة على الموبايل. اتأكد من النت وجرب تاني." : "Your card is saved on this phone. Check your connection and try again."}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoadFailed(false);
+            setLoading(true);
+            setReloadKey((k) => k + 1);
+          }}
+          className="btn-primary h-12 px-6 text-sm"
+        >
+          {isRtl ? "حاول تاني" : "Try again"}
+        </button>
+      </main>
+    );
+  }
+
+  if (!remoteBusiness && !localMatch) {
     notFound();
   }
 
@@ -181,12 +294,24 @@ export default function CustomerCardPage({
 
   return (
     <main>
+      {offlineSince && (
+        <p
+          role="status"
+          style={{ backgroundColor: "var(--bg-subtle)", color: "var(--ink-secondary)" }}
+          className="mx-auto mt-3 max-w-[408px] rounded-2xl px-4 py-2 text-center text-xs font-semibold"
+        >
+          {isRtl
+            ? `أنت أوفلاين — دي آخر نسخة محفوظة (${new Date(offlineSince).toLocaleDateString("ar-EG")})`
+            : `You're offline — showing your last saved card (${new Date(offlineSince).toLocaleDateString("en-GB")})`}
+        </p>
+      )}
       <CustomerCardView
         businessSlug={businessToShow.slug}
         externalBusiness={businessToShow}
         externalCard={remoteCard ?? undefined}
         ownerPreview={isOwnerPreview}
-        bannerMessage={claimBanner}
+        bannerMessage={banner?.text ?? null}
+        bannerTone={banner?.tone ?? "success"}
       />
     </main>
   );

@@ -10,6 +10,7 @@ import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { normalizeEgyptPhone } from "@/lib/domain";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import { cardPath, saveCardToken } from "@/lib/card-storage";
 import { IndustryEmblem } from "./industry-icons";
 import type { Business } from "@/lib/types";
 
@@ -68,7 +69,11 @@ export function EnrollmentView({
             p_claim_token: claimToken || null,
           });
           if (error || !data) {
-            setErrorMsg(t.join.invalidPhone);
+            setErrorMsg(
+              locale === "ar"
+                ? "حصلت مشكلة في الاتصال — اتأكد من النت وجرب تاني"
+                : "Connection problem — check your internet and try again",
+            );
             setSubmitting(false);
             return;
           }
@@ -87,10 +92,8 @@ export function EnrollmentView({
             setSubmitting(false);
             return;
           }
-          if (typeof window !== "undefined") {
-            window.localStorage.setItem(`walaa_card_token_${business.slug}`, qrToken);
-          }
-          router.push(`/card/${business.slug}`);
+          saveCardToken(business.slug, qrToken);
+          router.replace(cardPath(business.slug, qrToken));
           return;
         } catch {
           setErrorMsg(t.join.invalidPhone);

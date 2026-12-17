@@ -7,6 +7,7 @@ import { Printer, QrCode, Sparkles, X } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
+import { getBrowserSupabase } from "@/lib/supabase-live";
 import { IndustryEmblem } from "./industry-icons";
 import {
   ClientsOutlineIcon,
@@ -169,6 +170,40 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
 
   const sampleDatasets = MONTHLY_BY_BUSINESS[business.id];
   const hasHistory = Boolean(sampleDatasets);
+
+  // Live shops: real month-by-month numbers from the stamp ledger (Cairo time)
+  const [liveSeries, setLiveSeries] = useState<MonthPoint[] | null>(null);
+  const visitsSignature = totalVisits;
+  useEffect(() => {
+    if (hasHistory || !state.isLiveSupabase || !state.isOwnerAuthenticated) return;
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+    let cancelled = false;
+    const months = [3, 6, 12][periodIdx] ?? 6;
+    void sb.rpc("owner_get_monthly_stats", { p_months: months }).then(({ data, error }) => {
+      if (cancelled || error || !Array.isArray(data)) return;
+      const rows = data as { month: string; visitors: number; returning: number }[];
+      let prev = 0;
+      const mapped: MonthPoint[] = rows.map((row) => {
+        const [y, m] = row.month.split("-").map(Number);
+        const d = new Date(Date.UTC(y, (m || 1) - 1, 15));
+        const pct = row.visitors > 0 ? Math.round((row.returning / row.visitors) * 100) : 0;
+        const point = {
+          labelAr: d.toLocaleDateString("ar-EG", { month: "long", timeZone: "UTC" }),
+          labelEn: `${d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}${months === 12 ? ` ${String(y).slice(2)}` : ""}`,
+          returningPct: pct,
+          deltaPct: pct - prev,
+        };
+        prev = pct;
+        return point;
+      });
+      // A year reads better as every other month on a phone
+      setLiveSeries(months === 12 ? mapped.filter((_, i) => i % 2 === 1) : mapped);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasHistory, state.isLiveSupabase, state.isOwnerAuthenticated, periodIdx, visitsSignature]);
   const baseDataset =
     sampleDatasets?.[periodIdx] ??
     MONTHLY_BY_BUSINESS["biz-barber-club"][periodIdx] ??
@@ -176,7 +211,9 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
 
   const points = sampleDatasets
     ? baseDataset
-    : baseDataset.map((p, idx) =>
+    : liveSeries && liveSeries.length > 0
+      ? liveSeries
+      : baseDataset.map((p, idx) =>
         idx === baseDataset.length - 1
           ? { ...p, returningPct: liveReturningPct, deltaPct: liveReturningPct }
           : { ...p, returningPct: 0, deltaPct: 0 },

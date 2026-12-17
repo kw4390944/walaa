@@ -1,9 +1,10 @@
 "use client";
 
 import React, { use, useEffect, useState } from "react";
-import { notFound } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import { applyCardManifest, cardPath, getSavedCardToken } from "@/lib/card-storage";
 import { EnrollmentView } from "@/components/enrollment-view";
 import type { Business, BusinessCategory } from "@/lib/types";
 
@@ -21,12 +22,22 @@ export default function JoinBusinessPage({
   const [loading, setLoading] = useState<boolean>(() => !localMatch && isSupabaseConfigured());
   const [missing, setMissing] = useState(false);
 
+  const router = useRouter();
+  const [redirecting, setRedirecting] = useState(false);
+
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const claim = new URLSearchParams(window.location.search).get("claim");
-      if (claim) setClaimToken(claim);
+    const claim = new URLSearchParams(window.location.search).get("claim");
+    // Already a member on this phone: go to the card (and claim the stamp there)
+    const saved = isSupabaseConfigured() ? getSavedCardToken(slug) : null;
+    if (saved) {
+      setRedirecting(true);
+      router.replace(
+        claim ? `${cardPath(slug, saved)}&claim=${encodeURIComponent(claim)}` : cardPath(slug, saved),
+      );
+      return;
     }
-  }, []);
+    if (claim) setClaimToken(claim);
+  }, [slug, router]);
 
   useEffect(() => {
     if (localMatch || !isSupabaseConfigured()) {
@@ -86,7 +97,12 @@ export default function JoinBusinessPage({
 
   const business = localMatch ?? remoteBusiness;
 
-  if (loading) {
+  // Installing from the sign-up page should reopen this shop, not the owner login
+  useEffect(() => {
+    if (business) applyCardManifest(slug, null, business.nameAr || business.name);
+  }, [slug, business]);
+
+  if (loading || redirecting) {
     return (
       <main className="flex min-h-dvh items-center justify-center p-6">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-[var(--ink)] border-t-transparent" />

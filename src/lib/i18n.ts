@@ -24,7 +24,7 @@ export const COPY = {
       cta: "استلم بطاقتك",
       instantNote: "بدون تطبيق أو كلمة سر",
       invalidPhone: "اكتب رقم موبايل مصري صحيح",
-      existingNumberNotice: "الرقم مسجل بالفعل — اطلب من الموظف رمز الاستعادة السريع.",
+      existingNumberNotice: "رقمك مسجل عندنا بالفعل 👌 اطلب من المحل يبعتلك رابط بطاقتك على واتساب وكل أختامك هترجع.",
     },
     card: {
       myCards: "بطاقاتي",
@@ -39,8 +39,8 @@ export const COPY = {
       enableAlerts: "تفعيل",
       alertsEnabled: "التنبيهات شغّالة",
       alertsMuted: "مكتوم",
-      iosTitle: "تستخدم آيفون؟ أضفها للشاشة الرئيسية",
-      iosStep1: "اضغط مشاركة في Safari ← إضافة إلى الشاشة الرئيسية.",
+      iosTitle: "ثبّت بطاقتك على الشاشة الرئيسية",
+      iosStep1: "في Safari: اضغط زر المشاركة ← «إضافة إلى الشاشة الرئيسية». بطاقتك وأختامك هتفتح على طول من الأيقونة.",
     },
     staff: {
       pinHeading: "أدخل رمزك",
@@ -131,7 +131,7 @@ export const COPY = {
       cta: "Get my card",
       instantNote: "No app or password needed",
       invalidPhone: "Enter a valid Egyptian number",
-      existingNumberNotice: "Number already active — ask staff for a quick recovery QR.",
+      existingNumberNotice: "You're already a member 👌 Ask the shop to send your card link on WhatsApp and all your stamps come back.",
     },
     card: {
       myCards: "My Cards",
@@ -146,8 +146,8 @@ export const COPY = {
       enableAlerts: "Enable",
       alertsEnabled: "Alerts on",
       alertsMuted: "Muted",
-      iosTitle: "iPhone? Add to Home Screen",
-      iosStep1: "Tap Share in Safari → Add to Home Screen.",
+      iosTitle: "Save your card to your Home Screen",
+      iosStep1: "In Safari: tap Share → “Add to Home Screen”. Your card and stamps open straight from the icon.",
     },
     staff: {
       pinHeading: "Enter PIN",

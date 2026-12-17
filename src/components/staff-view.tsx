@@ -38,6 +38,7 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
   const [rotatingToken, setRotatingToken] = useState<string>("");
   const [secondsLeft, setSecondsLeft] = useState<number>(ROTATION_SECONDS);
   const [tokenLoading, setTokenLoading] = useState<boolean>(false);
+  const [tokenError, setTokenError] = useState<boolean>(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCardId, setSelectedCardId] = useState<string | null>(
@@ -70,16 +71,25 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
   const mintLiveToken = useCallback(async () => {
     setTokenLoading(true);
     try {
-      const sb = getBrowserSupabase();
-      if (sb && isSupabaseConfigured() && state.isOwnerAuthenticated) {
-        const { data, error } = await sb.rpc("owner_create_stamp_token");
+      if (isSupabaseConfigured()) {
+        // Live mode: never show a code the database doesn't know — customers would scan it for nothing
+        const sb = getBrowserSupabase();
+        const { data, error } =
+          sb && state.isOwnerAuthenticated
+            ? await sb.rpc("owner_create_stamp_token")
+            : { data: null, error: true };
         if (!error && data && data.ok && data.token) {
           setRotatingToken(String(data.token));
-          setSecondsLeft(ROTATION_SECONDS);
-          return;
+          setTokenError(false);
+        } else {
+          setRotatingToken("");
+          setTokenError(true);
         }
+        setSecondsLeft(ROTATION_SECONDS);
+        return;
       }
       setRotatingToken(generateOpaqueQrToken());
+      setTokenError(false);
       setSecondsLeft(ROTATION_SECONDS);
     } finally {
       setTokenLoading(false);
@@ -101,6 +111,55 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
     }, 1000);
     return () => window.clearInterval(timer);
   }, [counterMode, mintLiveToken]);
+
+  const cardsRef = useRef(state.cards);
+  cardsRef.current = state.cards;
+
+  // Watch the live code: as soon as a customer uses it, show who got stamped and rotate to a fresh one
+  const applyCardUpdate = state.applyCardUpdate;
+  useEffect(() => {
+    if (counterMode !== "dynamic-qr" || !rotatingToken || !isSupabaseConfigured() || !state.isOwnerAuthenticated) return;
+    const sb = getBrowserSupabase();
+    if (!sb) return;
+    let stopped = false;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      if (busy || stopped || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const { data } = await sb.rpc("owner_get_stamp_token_status", { p_token: rotatingToken });
+        if (stopped || !data?.ok || !data.used) return;
+        stopped = true;
+        if (data.cardId) {
+          const claimedId = String(data.cardId);
+          setSelectedCardId(claimedId);
+          // A brand-new client who just joined via the QR isn't in the list yet
+          if (!cardsRef.current.some((c) => c.id === claimedId)) void state.syncFromSupabase();
+          applyCardUpdate(claimedId, {
+            currentStamps: Number(data.currentStamps ?? 0),
+            rewardsAvailable: Number(data.rewardsAvailable ?? 0),
+            daysSinceLastVisit: 0,
+            lastVisitAt: new Date().toISOString(),
+          });
+        }
+        const who = String(data.customerName ?? "");
+        const unlocked = Number(data.currentStamps ?? 0) === 0 && Number(data.rewardsAvailable ?? 0) > 0;
+        showToast(
+          isRtl
+            ? `${unlocked ? "🎁 مكافأة جاهزة" : "✓ تم الختم"} — ${who}`
+            : `${unlocked ? "🎁 Reward ready" : "✓ Stamped"} — ${who}`,
+        );
+        void mintLiveToken();
+      } finally {
+        busy = false;
+      }
+    }, 2000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counterMode, rotatingToken, state.isOwnerAuthenticated, applyCardUpdate, mintLiveToken, showToast, isRtl]);
 
   const shopName = isRtl ? business.nameAr : business.name;
   const rewardTitle = isRtl ? business.rewardTitleAr : business.rewardTitle;
@@ -277,13 +336,30 @@ export function StaffView({ business: businessProp, embedded = false }: StaffVie
                 }}
                 className="flex flex-col items-center p-7 text-center lg:col-span-6"
               >
-                <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-                  <QrCodeSvg
-                    value={liveQrUrl}
-                    size={210}
-                    label="Single-use live stamp QR"
-                  />
-                </div>
+                {tokenError ? (
+                  <div
+                    role="alert"
+                    style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+                    className="flex h-[242px] w-[242px] flex-col items-center justify-center gap-3 rounded-3xl p-5 text-sm font-bold leading-relaxed"
+                  >
+                    <span>
+                      {isRtl
+                        ? "ماقدرناش نطلع كود جديد. اتأكد من النت أو من تفعيل الاشتراك."
+                        : "Couldn't create a code. Check your connection or subscription."}
+                    </span>
+                    <button type="button" onClick={() => void mintLiveToken()} className="btn-primary h-10 px-4 text-sm">
+                      {isRtl ? "حاول تاني" : "Try again"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5">
+                    <QrCodeSvg
+                      value={liveQrUrl}
+                      size={210}
+                      label="Single-use live stamp QR"
+                    />
+                  </div>
+                )}
 
                 {/* Live Anti-Fraud Countdown Bar */}
                 <div className="mt-5 w-full max-w-[240px]">

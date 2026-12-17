@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Plus, Search, Trash2, UserPlus, X } from "lucide-react";
+import { MessageCircle, Plus, Search, Trash2, UserPlus, X } from "lucide-react";
+import { cardPath } from "@/lib/card-storage";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
@@ -56,6 +57,16 @@ export default function CustomersPage() {
         );
       });
   }, [cards, customers, activeBusiness.id, query]);
+
+  const cardWhatsAppLink = (phoneE164: string, name: string, token: string) => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://walaa-tau.vercel.app";
+    const url = `${origin}${cardPath(activeBusiness.slug, token)}`;
+    const shop = isRtl ? activeBusiness.nameAr : activeBusiness.name;
+    const text = isRtl
+      ? `أهلاً ${name} 👋\nدي بطاقة الولاء بتاعتك في ${shop}. افتحها من هنا وكل أختامك محفوظة:\n${url}\n\nنصيحة: بعد ما تفتحها اختار «إضافة إلى الشاشة الرئيسية» عشان تلاقيها على طول.`
+      : `Hi ${name} 👋\nHere's your loyalty card at ${shop}. Open it here — all your stamps are saved:\n${url}\n\nTip: after opening, choose "Add to Home Screen" to keep it one tap away.`;
+    return `https://wa.me/${phoneE164.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+  };
 
   const handleManualAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -293,6 +304,21 @@ export default function CustomersPage() {
                   >
                     {statusLabel}
                   </span>
+
+                  {/* Send the client their own card link (restores it on any phone / home-screen app) */}
+                  {/^[0-9a-f]{32}$/i.test(card.qrToken) && (
+                    <a
+                      href={cardWhatsAppLink(customer.phoneE164, name, card.qrToken)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={isRtl ? `ابعت البطاقة لـ ${name} على واتساب` : `Send card to ${name} on WhatsApp`}
+                      title={isRtl ? "ابعت رابط البطاقة على واتساب" : "Send card link on WhatsApp"}
+                      style={{ color: "var(--positive)" }}
+                      className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-[var(--positive-soft)]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </a>
+                  )}
 
                   {/* Fast 2-Tap Inline Delete (No Harsh Browser Alert) */}
                   {isConfirming ? (

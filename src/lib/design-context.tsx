@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
 import {
   SAMPLE_ACTIVITY,
@@ -90,6 +90,13 @@ interface AppStateContextValue {
   isAdminUser: boolean;
   syncFromSupabase: () => Promise<void>;
   signOutOwner: () => Promise<void>;
+  /** Last failed save/stamp in live mode, shown by the dashboard shell. */
+  actionError: string | null;
+  clearActionError: () => void;
+  /** Push any pending (debounced) settings edits to the server now. */
+  flushBusinessSaves: () => Promise<boolean>;
+  /** Patch one card from a server answer (e.g. a customer claimed the live QR). */
+  applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) => void;
   updateBusiness: (businessId: string, patch: Partial<Business>) => void;
   registerBusinessDemo: (input: {
     name: string;
@@ -184,6 +191,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [isOwnerAuthenticated, setIsOwnerAuthenticated] = useState(false);
   const [hasActiveAccess, setHasActiveAccess] = useState(!isLiveSupabase);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const pendingPatchRef = useRef<Record<string, unknown>>({});
+  const saveTimerRef = useRef<number | null>(null);
 
   const uniqueId = (prefix: string) =>
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -473,27 +483,69 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isLiveSupabase]);
 
+  const reportError = useCallback(
+    (ar: string, en: string) => setActionError(locale === "ar" ? ar : en),
+    [locale],
+  );
+
+  const flushBusinessSaves = useCallback(async (): Promise<boolean> => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const patch = pendingPatchRef.current as Partial<Business>;
+    pendingPatchRef.current = {};
+    const sb = getBrowserSupabase();
+    if (!sb || !isOwnerAuthenticated || Object.keys(patch).length === 0) return true;
+    const { data, error } = await sb.rpc("owner_update_settings", {
+      p_name: patch.name ?? null,
+      p_name_ar: patch.nameAr ?? null,
+      p_address: patch.neighborhood ?? null,
+      p_address_ar: patch.neighborhoodAr ?? null,
+      p_stamps_required: patch.stampsRequired ?? null,
+      p_reward_title: patch.rewardTitle ?? null,
+      p_reward_title_ar: patch.rewardTitleAr ?? null,
+      p_reminders_enabled: patch.remindersEnabled ?? null,
+      p_inactivity_days: patch.inactivityDays ?? null,
+      p_reminder_message: patch.reminderMessage ?? null,
+      p_reminder_message_ar: patch.reminderMessageAr ?? null,
+    });
+    if (error || !data?.ok) {
+      reportError(
+        "ماقدرناش نحفظ التعديلات — اتأكد من النت أو من تفعيل الاشتراك",
+        "Couldn't save your changes — check your connection or subscription",
+      );
+      void syncFromSupabase();
+      return false;
+    }
+    return true;
+  }, [isOwnerAuthenticated, reportError, syncFromSupabase]);
+
+  // Save pending edits if the owner closes or backgrounds the app mid-typing
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void flushBusinessSaves();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [flushBusinessSaves]);
+
   const updateBusiness = (businessId: string, patch: Partial<Business>) => {
     setBusinesses((prev) =>
       prev.map((b) => (b.id === businessId ? { ...b, ...patch } : b)),
     );
-    const sb = getBrowserSupabase();
-    if (sb && isOwnerAuthenticated) {
-      void sb.rpc("owner_update_settings", {
-        p_name: patch.name ?? null,
-        p_name_ar: patch.nameAr ?? null,
-        p_address: patch.neighborhood ?? null,
-        p_address_ar: patch.neighborhoodAr ?? null,
-        p_stamps_required: patch.stampsRequired ?? null,
-        p_reward_title: patch.rewardTitle ?? null,
-        p_reward_title_ar: patch.rewardTitleAr ?? null,
-        p_reminders_enabled: patch.remindersEnabled ?? null,
-        p_inactivity_days: patch.inactivityDays ?? null,
-        p_reminder_message: patch.reminderMessage ?? null,
-        p_reminder_message_ar: patch.reminderMessageAr ?? null,
-      });
-    }
+    if (!getBrowserSupabase() || !isOwnerAuthenticated) return;
+    // One save ~0.8s after the last keystroke instead of one request per key
+    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void flushBusinessSaves();
+    }, 800);
   };
+
+  const isLiveCardId = (cardId: string) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardId);
 
   const registerBusinessDemo: AppStateContextValue["registerBusinessDemo"] = ({
     name,
@@ -778,7 +830,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             p_full_name: cleanName,
             p_grant_first_stamp: grantFirstStamp,
           })
-          .then(() => syncFromSupabase());
+          .then(({ data, error }) => {
+            if (error || !data?.ok) {
+              reportError(
+                data?.code === "ALREADY_EXISTS" ? "العميل ده مسجل بالفعل في محلك" : "ماقدرناش نضيف العميل — جرب تاني",
+                data?.code === "ALREADY_EXISTS" ? "This client is already registered at your shop" : "Couldn't add the client — please try again",
+              );
+            }
+            void syncFromSupabase();
+          });
       }
       return { ok: true, card: newCard };
     }
@@ -818,7 +878,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           p_full_name: cleanName,
           p_grant_first_stamp: grantFirstStamp,
         })
-        .then(() => syncFromSupabase());
+        .then(({ data, error }) => {
+          if (error || !data?.ok) {
+            reportError(
+              data?.code === "ALREADY_EXISTS" ? "العميل ده مسجل بالفعل في محلك" : "ماقدرناش نضيف العميل — جرب تاني",
+              data?.code === "ALREADY_EXISTS" ? "This client is already registered at your shop" : "Couldn't add the client — please try again",
+            );
+          }
+          void syncFromSupabase();
+        });
     }
     return { ok: true, card: newCard };
   };
@@ -826,8 +894,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const deleteCustomerCardDemo = (cardId: string) => {
     setCards((prev) => prev.filter((c) => c.id !== cardId));
     const sb = getBrowserSupabase();
-    if (sb && isOwnerAuthenticated) {
-      void sb.rpc("owner_delete_card", { p_card_id: cardId });
+    if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
+      void sb.rpc("owner_delete_card", { p_card_id: cardId }).then(({ data, error }) => {
+        if (error || !data?.ok) {
+          reportError("ماقدرناش نحذف العميل — جرب تاني", "Couldn't delete the client — please try again");
+          void syncFromSupabase();
+        }
+      });
     }
   };
 
@@ -837,6 +910,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }) => {
     const targetCard = cards.find((c) => c.id === cardId);
     if (!targetCard) return { ok: false };
+    if (isLiveSupabase && !isLiveCardId(cardId)) {
+      reportError("العميل لسه بيتسجل — استنى ثانية وجرب تاني", "This client is still being saved — try again in a second");
+      return { ok: false };
+    }
     const business = businesses.find((b) => b.id === targetCard.businessId);
     const staffMember = staffId ? staff.find((s) => s.id === staffId) : undefined;
     const customer = customers.find((c) => c.id === targetCard.customerId);
@@ -860,11 +937,31 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
     const sb = getBrowserSupabase();
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardId);
-    if (sb && isOwnerAuthenticated && isUuid) {
+    if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
       void sb
         .rpc("owner_issue_stamp", { p_card_id: cardId, p_override_cooldown: true })
-        .then(() => syncFromSupabase());
+        .then(({ data, error }) => {
+          if (error || !data?.ok) {
+            reportError(
+              "الختم ماتسجلش — اتأكد من النت أو من تفعيل الاشتراك",
+              "The stamp wasn't saved — check your connection or subscription",
+            );
+            void syncFromSupabase();
+            return;
+          }
+          // Patch just this card from the server's answer (no full re-download)
+          setCards((prev) =>
+            prev.map((c) =>
+              c.id === cardId
+                ? {
+                    ...c,
+                    currentStamps: Number(data.current_stamps ?? c.currentStamps),
+                    rewardsAvailable: Number(data.rewards_available ?? c.rewardsAvailable),
+                  }
+                : c,
+            ),
+          );
+        });
     }
     if (staffMember) {
       setStaff((prev) =>
@@ -936,9 +1033,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
     setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
     const sb = getBrowserSupabase();
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cardId);
-    if (sb && isOwnerAuthenticated && isUuid) {
-      void sb.rpc("owner_redeem_reward", { p_card_id: cardId }).then(() => syncFromSupabase());
+    if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
+      void sb.rpc("owner_redeem_reward", { p_card_id: cardId }).then(({ data, error }) => {
+        if (error || !data?.ok) {
+          reportError("المكافأة ماتسجلتش — جرب تاني", "The reward redemption wasn't saved — please try again");
+          void syncFromSupabase();
+          return;
+        }
+        setCards((prev) =>
+          prev.map((c) =>
+            c.id === cardId
+              ? { ...c, rewardsAvailable: Number(data.rewards_available ?? c.rewardsAvailable) }
+              : c,
+          ),
+        );
+      });
     }
 
     const newTx: ActivityTransaction = {
@@ -1031,6 +1140,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         isAdminUser,
         syncFromSupabase,
         signOutOwner,
+        actionError,
+        clearActionError: () => setActionError(null),
+        flushBusinessSaves,
+        applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) =>
+          setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, ...patch } : c))),
         updateBusiness,
         registerBusinessDemo,
         signUpOwnerPendingDemo,

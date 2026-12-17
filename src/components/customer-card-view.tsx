@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Bell, BellOff, ChevronDown, Share, Smartphone } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, ChevronDown, Download, QrCode, Share, Smartphone } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
@@ -15,6 +15,11 @@ import { LoyaltyCard } from "./loyalty-card";
 import { QrCodeSvg } from "./qr-code";
 import type { Business, LoyaltyCardRecord } from "@/lib/types";
 
+interface BeforeInstallPromptEventLike extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 interface CustomerCardViewProps {
   businessSlug?: string;
   embedded?: boolean;
@@ -22,6 +27,7 @@ interface CustomerCardViewProps {
   externalCard?: LoyaltyCardRecord;
   ownerPreview?: boolean;
   bannerMessage?: string | null;
+  bannerTone?: "success" | "warning";
 }
 
 export function CustomerCardView({
@@ -31,6 +37,7 @@ export function CustomerCardView({
   externalCard,
   ownerPreview = false,
   bannerMessage = null,
+  bannerTone = "success",
 }: CustomerCardViewProps) {
   const router = useRouter();
   const state = useAppState();
@@ -49,6 +56,31 @@ export function CustomerCardView({
     externalCard?.notificationsEnabled ?? true,
   );
   const walletRef = useRef<HTMLDivElement>(null);
+  const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEventLike | null>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    setIsStandalone(Boolean(standalone));
+    setIsIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallEvent(e as BeforeInstallPromptEventLike);
+    };
+    const onInstalled = () => {
+      setInstallEvent(null);
+      setIsStandalone(true);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     if (externalCard) {
@@ -167,7 +199,12 @@ export function CustomerCardView({
       {bannerMessage && (
         <div
           role="status"
-          className="mb-4 rounded-2xl bg-emerald-500/15 px-4 py-3 text-center text-sm font-bold text-emerald-700 dark:text-emerald-300"
+          style={
+            bannerTone === "warning"
+              ? { backgroundColor: "var(--warning-soft)", color: "var(--warning)" }
+              : { backgroundColor: "var(--positive-soft)", color: "var(--positive)" }
+          }
+          className="mb-4 rounded-2xl px-4 py-3 text-center text-sm font-bold leading-relaxed"
         >
           {bannerMessage}
         </div>
@@ -320,7 +357,7 @@ export function CustomerCardView({
         </motion.div>
       </AnimatePresence>
 
-      {/* Crisp Rounded White QR Sheet */}
+      {/* How-to sheet: preview shows the sign-up QR; real cards explain how to get stamped */}
       <div
         style={{
           backgroundColor: "var(--bg-sheet)",
@@ -329,42 +366,78 @@ export function CustomerCardView({
         }}
         className="mt-4 flex flex-col items-center p-6 text-center"
       >
-        <div className="rounded-2xl bg-white p-3 ring-1 ring-black/5">
-          <QrCodeSvg
-            value={qrPayload}
-            size={168}
-            darkColor="#111318"
-            lightColor="#FFFFFF"
-            label={`QR for ${currentBusiness.name}`}
-          />
-        </div>
-        <p className="mt-4 text-base font-bold text-[var(--ink)]">
-          {isPreviewCard
-            ? isRtl
-              ? "امسح الكود لتجربة تسجيل عميل جديد"
-              : "Scan to test customer sign-up"
-            : t.card.showToStaff}
-        </p>
+        {isPreviewCard ? (
+          <>
+            <div className="rounded-2xl bg-white p-3 ring-1 ring-black/5">
+              <QrCodeSvg
+                value={qrPayload}
+                size={168}
+                darkColor="#111318"
+                lightColor="#FFFFFF"
+                label={`QR for ${currentBusiness.name}`}
+              />
+            </div>
+            <p className="mt-4 text-base font-bold text-[var(--ink)]">
+              {isRtl ? "امسح الكود لتجربة تسجيل عميل جديد" : "Scan to test customer sign-up"}
+            </p>
+          </>
+        ) : (
+          <>
+            <span
+              style={{ backgroundColor: "var(--tile-sky)", color: "var(--ink)" }}
+              className="flex h-12 w-12 items-center justify-center rounded-2xl"
+            >
+              <QrCode className="h-6 w-6" />
+            </span>
+            <p className="mt-3 text-base font-bold text-[var(--ink)]">
+              {isRtl ? "عشان تاخد ختم في زيارتك" : "To get a stamp on your visit"}
+            </p>
+            <p style={{ color: "var(--ink-secondary)" }} className="mt-1.5 text-sm font-medium leading-relaxed">
+              {isRtl
+                ? "امسح الكود اللي على شاشة الكاشير بكاميرا موبايلك، أو قول رقم موبايلك للكاشير."
+                : "Scan the code on the shop's counter screen with your phone camera, or tell the cashier your phone number."}
+            </p>
+          </>
+        )}
 
-        {/* Quiet Single-Line iPhone Tip */}
-        <button
-          type="button"
-          onClick={() => setShowIosGuide((v) => !v)}
-          style={{ color: "var(--ink-muted)" }}
-          className="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm font-medium hover:text-[var(--ink)]"
-        >
-          <Smartphone className="h-4 w-4" />
-          <span>{t.card.iosTitle}</span>
-        </button>
+        {/* Save to home screen: one-tap install on Android, steps on iPhone; hidden once installed */}
+        {!isStandalone && !isPreviewCard && (
+          installEvent ? (
+            <button
+              type="button"
+              onClick={async () => {
+                await installEvent.prompt();
+                const choice = await installEvent.userChoice.catch(() => null);
+                if (choice?.outcome === "accepted") setInstallEvent(null);
+              }}
+              className="btn-primary mt-5 h-12 w-full text-sm"
+            >
+              <Download className="h-4 w-4" />
+              <span>{isRtl ? "ثبّت بطاقتك على الشاشة الرئيسية" : "Install your card on this phone"}</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowIosGuide((v) => !v)}
+                style={{ color: "var(--ink-muted)" }}
+                className="mt-4 inline-flex cursor-pointer items-center gap-2 text-sm font-medium hover:text-[var(--ink)]"
+              >
+                <Smartphone className="h-4 w-4" />
+                <span>{t.card.iosTitle}</span>
+              </button>
 
-        {showIosGuide && (
-          <p
-            style={{ color: "var(--ink-secondary)", backgroundColor: "var(--bg-subtle)" }}
-            className="mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium"
-          >
-            <Share className="h-4 w-4 shrink-0" />
-            <span>{t.card.iosStep1}</span>
-          </p>
+              {(showIosGuide || isIos) && (
+                <p
+                  style={{ color: "var(--ink-secondary)", backgroundColor: "var(--bg-subtle)" }}
+                  className="mt-3 flex items-start gap-2 rounded-2xl px-4 py-3 text-start text-sm font-medium leading-relaxed"
+                >
+                  <Share className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{t.card.iosStep1}</span>
+                </p>
+              )}
+            </>
+          )
         )}
       </div>
     </div>

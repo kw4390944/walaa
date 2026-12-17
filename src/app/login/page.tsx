@@ -21,7 +21,7 @@ const CATEGORIES: BusinessCategory[] = [
   "other",
 ];
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "201000000000";
+const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "201017201075";
 
 interface GatedState {
   shopName: string;

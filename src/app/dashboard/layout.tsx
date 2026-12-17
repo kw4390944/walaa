@@ -25,7 +25,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     hasActiveAccess,
     isAdminUser,
     signOutOwner,
+    actionError,
+    clearActionError,
   } = useAppState();
+
+  useEffect(() => {
+    if (!actionError) return;
+    const timer = window.setTimeout(clearActionError, 6000);
+    return () => window.clearTimeout(timer);
+  }, [actionError, clearActionError]);
   const t = getCopy(locale);
 
   useEffect(() => {
@@ -195,6 +203,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           {/* Animated Phase Content Area */}
           <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8">
+            {actionError && (
+              <div
+                role="alert"
+                style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
+                className="no-print sticky top-2 z-50 mb-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
+              >
+                <span>{actionError}</span>
+                <button type="button" onClick={clearActionError} className="shrink-0 underline">
+                  {locale === "ar" ? "إغلاق" : "Dismiss"}
+                </button>
+              </div>
+            )}
             <motion.div
               key={pathname}
               initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}

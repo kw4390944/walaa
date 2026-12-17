@@ -7,9 +7,10 @@ import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 import { LoyaltyCard } from "@/components/loyalty-card";
 import { QrCodeSvg } from "@/components/qr-code";
+import { NumberField } from "@/components/number-field";
 
 export default function ProgramSettingsPage() {
-  const { activeBusiness, updateBusiness, direction, locale } = useAppState();
+  const { activeBusiness, updateBusiness, flushBusinessSaves, direction, locale } = useAppState();
   const isRtl = locale === "ar";
   const t = getCopy(locale);
   const [saved, setSaved] = useState(false);
@@ -75,19 +76,17 @@ export default function ProgramSettingsPage() {
               <label htmlFor="stamps-req" className="mb-2 block text-sm font-bold text-[var(--ink)]">
                 {t.dashboard.stampsToReward}
               </label>
-              <input
+              <NumberField
                 id="stamps-req"
-                type="number"
                 min={2}
                 max={12}
                 value={activeBusiness.stampsRequired}
-                onChange={(e) =>
-                  updateBusiness(activeBusiness.id, {
-                    stampsRequired: Math.min(12, Math.max(2, Number(e.target.value) || 5)),
-                  })
-                }
+                onCommit={(n) => updateBusiness(activeBusiness.id, { stampsRequired: n })}
                 className="field-input tnum h-13 w-full px-4 text-base font-bold"
               />
+              <p style={{ color: "var(--ink-muted)" }} className="mt-1.5 text-xs font-medium">
+                {isRtl ? "من ٢ إلى ١٢ ختم" : "Between 2 and 12 stamps"}
+              </p>
             </div>
 
             <div>
@@ -112,7 +111,10 @@ export default function ProgramSettingsPage() {
 
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              (document.activeElement as HTMLElement | null)?.blur();
+              const ok = await flushBusinessSaves();
+              if (!ok) return;
               setSaved(true);
               setTimeout(() => setSaved(false), 1800);
             }}

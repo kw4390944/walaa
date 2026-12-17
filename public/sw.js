@@ -1,5 +1,6 @@
 /* Walaa PWA & Web Push Service Worker */
-const CACHE_NAME = "walaa-shell-v1";
+const CACHE_NAME = "walaa-shell-v2";
+const PAGE_CACHE = "walaa-pages-v2";
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
   "/icons/walaa-icon-192.png",
@@ -19,34 +20,77 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const keep = [CACHE_NAME, PAGE_CACHE];
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k.startsWith("walaa-shell-") && k !== CACHE_NAME).map((k) => caches.delete(k)),
+          keys
+            .filter((k) => k.startsWith("walaa-") && !keep.includes(k))
+            .map((k) => caches.delete(k)),
         ),
       )
       .then(() => self.clients.claim()),
   );
 });
 
+/* Customer pages that should still open offline (the card renders from its saved copy). */
+function isOfflinePage(url) {
+  return url.pathname === "/" || url.pathname.startsWith("/card/") || url.pathname.startsWith("/join/");
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (!url.pathname.startsWith("/icons/") && url.pathname !== "/manifest.webmanifest") return;
+  if (url.pathname.startsWith("/api/")) return;
 
-  event.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req)),
-  );
+  // Build assets are content-hashed: cache-first is safe and makes reopening instant
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      caches.match(req).then(
+        (cached) =>
+          cached ||
+          fetch(req).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+            }
+            return res;
+          }),
+      ),
+    );
+    return;
+  }
+
+  // Customer pages: network first (always fresh), fall back to the last copy when offline
+  if (req.mode === "navigate" && isOfflinePage(url)) {
+    const cacheKey = url.origin + url.pathname;
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(PAGE_CACHE).then((c) => c.put(cacheKey, copy));
+          }
+          return res;
+        })
+        .catch(() =>
+          caches
+            .match(cacheKey)
+            .then((cached) => cached || caches.match(url.origin + "/"))
+            .then((cached) => cached || Response.error()),
+        ),
+    );
+  }
 });
 
 /* Ready for Milestone 4 Web Push notifications (Reward Unlocked & Inactivity Reminders) */
 self.addEventListener("push", (event) => {
   if (!event.data) return;
-  let payload = { title: "ولاء — Walaa", body: "", url: "/dashboard" };
+  let payload = { title: "ولاء — Walaa", body: "", url: "/" };
   try {
     payload = { ...payload, ...event.data.json() };
   } catch {
@@ -57,13 +101,18 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icons/walaa-icon-192.png",
       badge: "/icons/walaa-icon-192.png",
-      data: { url: payload.url || "/dashboard" },
+      data: { url: payload.url || "/" },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/dashboard";
-  event.waitUntil(self.clients.openWindow(targetUrl));
+  const targetUrl = event.notification.data?.url || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const existing = wins.find((w) => new URL(w.url).pathname === new URL(targetUrl, self.location.origin).pathname);
+      return existing ? existing.focus() : self.clients.openWindow(targetUrl);
+    }),
+  );
 });

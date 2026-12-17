@@ -7,6 +7,7 @@ import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 import { renderReminderTemplate } from "@/lib/domain";
 import { IndustryEmblem } from "./industry-icons";
+import { NumberField } from "./number-field";
 import type { Business } from "@/lib/types";
 
 interface RemindersSettingsProps {
@@ -93,17 +94,12 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
             >
               {t.reminders.afterDays} ({t.reminders.daysUnit})
             </label>
-            <input
+            <NumberField
               id={`inactivity-${business.id}`}
-              type="number"
               min={2}
               max={180}
               value={business.inactivityDays}
-              onChange={(e) =>
-                state.updateBusiness(business.id, {
-                  inactivityDays: Math.min(180, Math.max(2, Number(e.target.value) || 2)),
-                })
-              }
+              onCommit={(n) => state.updateBusiness(business.id, { inactivityDays: n })}
               className="field-input tnum h-13 w-full max-w-[200px] px-4 text-base font-bold"
             />
           </div>
@@ -152,7 +148,9 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
 
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              (document.activeElement as HTMLElement | null)?.blur();
+              if (!(await state.flushBusinessSaves())) return;
               setSavedFlag(true);
               setTimeout(() => setSavedFlag(false), 1800);
             }}
