@@ -15,7 +15,10 @@ export function useInstallPrompt() {
 
   useEffect(() => {
     setIsStandalone(isRunningStandalone());
-    setIsIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
+    setIsIos(
+      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+    );
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setInstallEvent(e as BeforeInstallPromptEventLike);

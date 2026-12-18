@@ -114,13 +114,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const shopName = locale === "ar" ? activeBusiness.nameAr : activeBusiness.name;
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-sheet)] pb-24 lg:pb-0">
+    <div
+      style={{ paddingTop: "var(--safe-top)", ["--tabbar-space" as string]: "calc(6rem + var(--safe-bottom))" }}
+      className="min-h-dvh bg-[var(--bg-sheet)] pb-[var(--tabbar-space)] lg:pb-0"
+    >
       <div className="flex min-h-dvh flex-col lg:flex-row">
         {/* Desktop / large tablet: full-height sidebar with labelled links */}
         <aside
           data-testid="dashboard-sidebar"
-          style={{ backgroundColor: "var(--bg-dock)" }}
-          className="no-print sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col px-3 py-5 text-white lg:flex xl:w-[256px]"
+          style={{ backgroundColor: "var(--bg-dock)", top: "var(--safe-top)", height: "calc(100dvh - var(--safe-top))" }}
+          className="no-print sticky hidden w-[232px] shrink-0 flex-col px-3 py-5 text-white lg:flex xl:w-[256px]"
         >
           <Link href="/dashboard" className="flex items-center gap-2.5 px-2" aria-label={t.brand}>
             <WalaaMark variant="light" className="h-9 w-9" />
@@ -252,8 +255,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               {actionError && (
                 <div
                   role="alert"
-                  style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)" }}
-                  className="no-print sticky top-2 z-50 mb-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
+                  style={{ backgroundColor: "var(--danger-soft)", color: "var(--danger)", top: "calc(var(--safe-top) + 0.5rem)" }}
+                  className="no-print sticky z-50 mb-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-bold shadow-sm"
                 >
                   <span>{actionError}</span>
                   <button type="button" onClick={clearActionError} className="shrink-0 underline">
@@ -281,7 +284,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           backgroundColor: "var(--tabbar-bg)",
           borderColor: "var(--tabbar-border)",
           boxShadow: "var(--tabbar-shadow)",
-          paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
+          paddingBottom: "max(0.5rem, var(--safe-bottom))",
         }}
         className="no-print fixed inset-x-0 bottom-0 z-40 border-t px-2 pt-2 backdrop-blur-xl lg:hidden"
       >

@@ -300,7 +300,10 @@ export default function AdminControlRoomPage() {
 
   return (
     <div className="min-h-dvh bg-[#0A0C10] text-[#F2F4F7]">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0A0C10]/95 px-4 py-3.5 backdrop-blur-md sm:px-6">
+      <header
+        style={{ paddingTop: "calc(var(--safe-top) + 0.875rem)" }}
+        className="sticky top-0 z-30 border-b border-white/10 bg-[#0A0C10]/95 px-4 pb-3.5 backdrop-blur-md sm:px-6"
+      >
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <WalaaMark variant="light" className="h-8 w-8" />
@@ -504,6 +507,7 @@ export default function AdminControlRoomPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setSelectedId(null)}
+            style={{ paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }}
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           >
             <motion.div

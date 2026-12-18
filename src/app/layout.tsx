@@ -57,6 +57,7 @@ export default function RootLayout({
       className={[cairo.variable, plusJakarta.variable].join(" ")}
     >
       <body>
+        <div aria-hidden className="safe-top-scrim no-print" />
         <AppStateProvider>
           <PwaRegistrar />
           <StudioBar />

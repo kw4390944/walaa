@@ -21,7 +21,11 @@ export function StudioBar() {
   }
 
   return (
-    <header className="no-print sticky top-0 z-40 px-4 pt-3 sm:px-6">
+    <header
+      data-testid="top-bar"
+      style={{ paddingTop: "calc(var(--safe-top) + 0.75rem)" }}
+      className="no-print sticky top-0 z-40 px-4 sm:px-6"
+    >
       <div
         style={{
           backgroundColor: "color-mix(in srgb, var(--bg-sheet) 92%, transparent)",

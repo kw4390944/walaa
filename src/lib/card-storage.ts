@@ -38,15 +38,45 @@ function safeRemove(key: string) {
   }
 }
 
+// A cookie copy of the last card: some phones carry cookies (but not storage)
+// over to the home-screen app, and it survives storage being cleared.
+const LAST_CARD_COOKIE = "walaa_last_card";
+
+function writeLastCardCookie(value: string | null) {
+  if (typeof document === "undefined") return;
+  try {
+    const secure = window.location.protocol === "https:" ? "; secure" : "";
+    document.cookie = value
+      ? `${LAST_CARD_COOKIE}=${value}; path=/; max-age=34560000; samesite=lax${secure}`
+      : `${LAST_CARD_COOKIE}=; path=/; max-age=0; samesite=lax${secure}`;
+  } catch {
+    // ignore
+  }
+}
+
+function readLastCardCookie(): { slug: string; token: string } | null {
+  if (typeof document === "undefined") return null;
+  try {
+    const m = document.cookie.match(/(?:^|;\s*)walaa_last_card=([a-z0-9-]+)\.([0-9a-f]{32})(?:;|$)/i);
+    if (m && SLUG_RE.test(m[1])) return { slug: m[1], token: m[2].toLowerCase() };
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export function getSavedCardToken(slug: string): string | null {
   const v = safeGet(TOKEN_KEY(slug));
-  return v && CARD_TOKEN_RE.test(v) ? v : null;
+  if (v && CARD_TOKEN_RE.test(v)) return v;
+  const c = readLastCardCookie();
+  return c && c.slug === slug ? c.token : null;
 }
 
 export function saveCardToken(slug: string, token: string) {
   if (!SLUG_RE.test(slug) || !CARD_TOKEN_RE.test(token)) return;
   safeSet(TOKEN_KEY(slug), token);
   safeSet(LAST_CARD_KEY, JSON.stringify({ slug, token }));
+  writeLastCardCookie(`${slug}.${token.toLowerCase()}`);
 }
 
 /** Only call when the server confirmed the card no longer exists. */
@@ -55,11 +85,12 @@ export function forgetCard(slug: string) {
   safeRemove(CACHE_KEY(slug));
   const last = getLastCard();
   if (last?.slug === slug) safeRemove(LAST_CARD_KEY);
+  if (readLastCardCookie()?.slug === slug) writeLastCardCookie(null);
 }
 
 export function getLastCard(): { slug: string; token: string } | null {
   const raw = safeGet(LAST_CARD_KEY);
-  if (!raw) return null;
+  if (!raw) return readLastCardCookie();
   try {
     const parsed = JSON.parse(raw) as { slug?: string; token?: string };
     if (parsed.slug && parsed.token && SLUG_RE.test(parsed.slug) && CARD_TOKEN_RE.test(parsed.token)) {
@@ -68,7 +99,7 @@ export function getLastCard(): { slug: string; token: string } | null {
   } catch {
     // ignore
   }
-  return null;
+  return readLastCardCookie();
 }
 
 export function cardPath(slug: string, token: string) {

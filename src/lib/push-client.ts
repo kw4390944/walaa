@@ -23,7 +23,10 @@ export function isPushSupported(): boolean {
 /** iPhone only allows web push from the home-screen app (iOS 16.4+). */
 export function pushNeedsInstall(): boolean {
   if (typeof window === "undefined") return false;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  // iPads report themselves as Macs; a touch screen gives them away
+  const ios =
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   return ios && !isRunningStandalone();
 }
 

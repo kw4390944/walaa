@@ -156,7 +156,18 @@
     font-family: var(--font-ui);
   }
 
+  /* Notch / status bar / home indicator: the app draws edge to edge
+     (viewport-fit=cover), so every screen keeps clear of these. */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
   body {
+    padding-left: var(--safe-left);
+    padding-right: var(--safe-right);
     min-height: 100dvh;
     background-color: var(--bg-stage);
     color: var(--ink);
@@ -293,4 +304,15 @@
   .no-print {
     display: none !important;
   }
+}
+
+/* Solid strip behind the phone's status bar (clock, battery) so nothing
+   scrolls under it and its white text always stays readable. */
+.safe-top-scrim {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--safe-top);
+  background-color: #141416;
+  z-index: 70;
+  pointer-events: none;
 }
