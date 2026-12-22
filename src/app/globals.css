@@ -324,3 +324,9 @@
   z-index: 70;
   pointer-events: none;
 }
+
+@media (display-mode: standalone) {
+  .browser-only {
+    display: none;
+  }
+}

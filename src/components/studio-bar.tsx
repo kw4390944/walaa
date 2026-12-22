@@ -34,7 +34,7 @@ async function logOutCustomer(slug: string) {
  * Minimal standalone top bar shown ONLY on /login and public customer pages
  * (/card/[slug], /join/[slug]). Never exposes /dashboard or /admin navigation.
  */
-export function StudioBar() {
+export function StudioBar({ auto = false }: { auto?: boolean }) {
   const pathname = usePathname();
   const { locale, setLocale } = useAppState();
   const t = getCopy(locale);
@@ -44,7 +44,10 @@ export function StudioBar() {
   const cardSlug = /^\/card\/([a-z0-9-]+)\/?$/.exec(pathname)?.[1] ?? null;
 
   // Dashboard, Admin Control Room and the landing page have their own headers
-  if (pathname.startsWith("/dashboard") || pathname.startsWith("/admin") || pathname === "/start") {
+  if (
+    auto &&
+    (pathname.startsWith("/dashboard") || pathname.startsWith("/admin") || pathname === "/start" || pathname === "/")
+  ) {
     return null;
   }
 

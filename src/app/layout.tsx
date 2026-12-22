@@ -82,7 +82,7 @@ export default function RootLayout({
         <div aria-hidden className="safe-top-scrim no-print" />
         <AppStateProvider>
           <PwaRegistrar />
-          <StudioBar />
+          <StudioBar auto />
           {children}
         </AppStateProvider>
       </body>
