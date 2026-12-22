@@ -43,8 +43,8 @@ export function StudioBar() {
   const [leaving, setLeaving] = useState(false);
   const cardSlug = /^\/card\/([a-z0-9-]+)\/?$/.exec(pathname)?.[1] ?? null;
 
-  // Dashboard & Admin Control Room own their dedicated shells
-  if (pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) {
+  // Dashboard, Admin Control Room and the landing page have their own headers
+  if (pathname.startsWith("/dashboard") || pathname.startsWith("/admin") || pathname === "/start") {
     return null;
   }
 

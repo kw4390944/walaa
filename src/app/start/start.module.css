@@ -1,0 +1,160 @@
+/* The landing page keeps the brand's own colours in light and dark mode. */
+.page {
+  color: #2a1140;
+  background-color: #ffc629;
+  overflow-x: clip;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.header {
+  padding-top: calc(var(--safe-top) + 1rem);
+}
+
+/* The dots of the wordmark are coral, which the brand doesn't allow on yellow */
+.wordmarkOnYellow path {
+  fill: currentColor;
+}
+
+.h1,
+.h2,
+.h3,
+.h3Large,
+.amount,
+.numeral {
+  font-family: var(--font-baloo), var(--font-ui);
+  font-weight: 800;
+}
+
+.h1 {
+  font-size: clamp(3.4rem, 17vw, 5.75rem);
+  line-height: 1.08;
+}
+
+.h2 {
+  max-width: 22ch;
+  font-size: clamp(2.1rem, 8.6vw, 3.75rem);
+  line-height: 1.22;
+}
+
+.h3 {
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+
+.h3Large {
+  font-size: clamp(1.8rem, 7vw, 2.5rem);
+  line-height: 1.25;
+}
+
+.amount {
+  font-size: clamp(3.4rem, 17vw, 6rem);
+  line-height: 1.15;
+  color: #ffc629;
+}
+
+.numeral {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.cta {
+  display: inline-flex;
+  min-height: 3.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: 9999px;
+  padding-inline: 0.75rem;
+  font-size: clamp(1.05rem, 5vw, 1.2rem);
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 160ms ease, transform 140ms ease;
+}
+
+@media (min-width: 640px) {
+  .cta {
+    padding-inline: 2.25rem;
+  }
+}
+
+.cta:active {
+  transform: scale(0.98);
+}
+
+.page :is(a, button, input, summary):focus-visible {
+  outline: 3px solid #7a4bb5;
+  outline-offset: 3px;
+}
+
+.onDark :is(a, button, input, summary):focus-visible {
+  outline-color: #ffc629;
+}
+
+/* Stamp-edge join between two sections: the upper colour hangs down in scallops */
+.edge {
+  height: 14px;
+  background-size: 28px 14px;
+  background-position: center top;
+  background-repeat: repeat-x;
+}
+
+.edgeYellow {
+  background-image: radial-gradient(circle at 50% 0, #ffc629 13.5px, transparent 14px);
+}
+
+.edgeWhite {
+  background-image: radial-gradient(circle at 50% 0, #ffffff 13.5px, transparent 14px);
+}
+
+.range {
+  display: block;
+  width: 100%;
+  height: 44px;
+  cursor: pointer;
+  accent-color: #ffc629;
+}
+
+.mark {
+  position: absolute;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+}
+
+[dir="rtl"] .mark {
+  transform: translate(50%, -50%);
+}
+
+.footer {
+  padding-block: 1.5rem calc(var(--safe-bottom) + 6.5rem);
+}
+
+.bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 50;
+  padding: 0.75rem 1rem calc(var(--safe-bottom) + 0.75rem);
+  background-color: #2a1140;
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 220ms ease, visibility 0s 220ms;
+}
+
+.barOn {
+  transform: none;
+  visibility: visible;
+  transition: transform 220ms ease;
+}
+
+@media (min-width: 1024px) {
+  .footer {
+    padding-block: 1.5rem;
+  }
+}
