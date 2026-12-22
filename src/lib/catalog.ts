@@ -21,8 +21,8 @@ export const FEATURE_LABELS: Record<FeatureKey, { ar: string; en: string; hintAr
   staff: {
     ar: "حسابات الموظفين",
     en: "Staff accounts",
-    hintAr: "كل موظف يدخل باسم مستخدم وكلمة مرور وصلاحياته",
-    hintEn: "Each staff member signs in with their own username and permissions",
+    hintAr: "كل موظف يدخل بإيميله وكلمة مرور وصلاحياته",
+    hintEn: "Each staff member signs in with their own email and permissions",
   },
   reminders: {
     ar: "التذكيرات",

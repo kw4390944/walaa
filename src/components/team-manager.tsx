@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Copy, KeyRound, Loader2, MessageCircle, Plus, Power, RefreshCw, ShieldCheck, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useAppState } from "@/lib/design-context";
-import { PERMISSION_LABELS, STAFF_PERMISSIONS, isValidStaffUsername, normalizeStaffUsername } from "@/lib/staff";
+import { PERMISSION_LABELS, STAFF_PERMISSIONS, isValidEmail, normalizeEmail } from "@/lib/staff";
 import { formatDayTime } from "@/lib/time-format";
 import type { Locale, StaffPermission, StaffRole, TeamList, TeamMember } from "@/lib/types";
 
@@ -14,8 +14,8 @@ const ROLE_LABEL: Record<StaffRole, { ar: string; en: string; hintAr: string; hi
 };
 
 const ERRORS: Record<string, { ar: string; en: string }> = {
-  USERNAME_TAKEN: { ar: "اسم المستخدم ده مستخدم قبل كده، جرّب اسم تاني (مثلاً زوّد رقم).", en: "That username is taken. Try another (add a number)." },
-  INVALID_USERNAME: { ar: "اسم المستخدم: حروف إنجليزي صغيرة وأرقام بس، من ٣ لـ ٣٠ حرف.", en: "Username: lowercase English letters and numbers, 3–30 characters." },
+  EMAIL_TAKEN: { ar: "الإيميل ده عليه حساب في تاني قبل كده. استخدم إيميل غيره.", en: "This email already has a Tany account. Use a different one." },
+  INVALID_EMAIL: { ar: "اكتب إيميل صحيح للموظف.", en: "Enter a valid email for the staff member." },
   WEAK_PASSWORD: { ar: "كلمة المرور لازم ٨ حروف على الأقل.", en: "Password must be at least 8 characters." },
   INVALID_NAME: { ar: "اكتب اسم الموظف.", en: "Enter the staff member's name." },
   TOO_MANY_STAFF: { ar: "وصلت للحد الأقصى (٣٠ موظف).", en: "You reached the limit (30 staff)." },
@@ -44,22 +44,24 @@ function loginUrl() {
 
 function CredentialsCard({
   name,
-  username,
+  login,
   password,
   locale,
   onClose,
 }: {
   name: string;
-  username: string;
+  /** Email, or the username of older staff */
+  login: string;
   password: string;
   locale: Locale;
   onClose: () => void;
 }) {
   const ar = locale === "ar";
   const [copied, setCopied] = useState(false);
+  const loginLabel = login.includes("@") ? (ar ? "الإيميل" : "Email") : ar ? "اسم المستخدم" : "Username";
   const text = ar
-    ? `أهلاً ${name}، ده حسابك في تاني:\nالرابط: ${loginUrl()}\nاسم المستخدم: ${username}\nكلمة المرور: ${password}`
-    : `Hi ${name}, here's your Tany account:\nLink: ${loginUrl()}\nUsername: ${username}\nPassword: ${password}`;
+    ? `أهلاً ${name}، ده حسابك في تاني:\nالرابط: ${loginUrl()}\n${loginLabel}: ${login}\nكلمة المرور: ${password}`
+    : `Hi ${name}, here's your Tany account:\nLink: ${loginUrl()}\n${loginLabel}: ${login}\nPassword: ${password}`;
   return (
     <div data-testid="staff-credentials" style={{ backgroundColor: "var(--tile-mint)" }} className="rounded-2xl p-4">
       <div className="flex items-start justify-between gap-2">
@@ -72,8 +74,8 @@ function CredentialsCard({
       </div>
       <dl className="mt-3 space-y-1 text-sm">
         <div className="flex gap-2">
-          <dt className="font-semibold text-[var(--ink-secondary)]">{ar ? "اسم المستخدم:" : "Username:"}</dt>
-          <dd dir="ltr" data-testid="cred-username" className="font-extrabold text-[var(--ink)]">{username}</dd>
+          <dt className="font-semibold text-[var(--ink-secondary)]">{loginLabel}:</dt>
+          <dd dir="ltr" data-testid="cred-login" className="min-w-0 break-all font-extrabold text-[var(--ink)]">{login}</dd>
         </div>
         <div className="flex gap-2">
           <dt className="font-semibold text-[var(--ink-secondary)]">{ar ? "كلمة المرور:" : "Password:"}</dt>
@@ -206,6 +208,9 @@ function MemberRow({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState<string | null>(null);
+  const [email, setEmail] = useState(m.email ?? "");
+  const [emailSaved, setEmailSaved] = useState(false);
+  const login = m.email ?? m.username;
   const isOwner = m.role === "owner";
   const dirty = role !== (m.staffRole ?? "cashier") || !samePerms(perms, m.permissions);
   const custom = !isOwner && !samePerms(m.permissions, presets[m.staffRole ?? "cashier"]);
@@ -236,8 +241,24 @@ function MemberRow({
     setNewPassword(pw);
   };
 
+  const saveEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = normalizeEmail(email);
+    setError(null);
+    setEmailSaved(false);
+    if (!isValidEmail(next)) return setError(errorText("INVALID_EMAIL", locale));
+    setBusy("email");
+    const r = await state.setStaffEmail(m.id, next);
+    setBusy(null);
+    if (!r.ok) return setError(errorText(r.code ?? "", locale));
+    setEmail(next);
+    setEmailSaved(true);
+    setNewPassword(null);
+    onChanged({ ...m, email: next });
+  };
+
   return (
-    <li data-testid="team-member" data-username={m.username ?? ""} className="py-3">
+    <li data-testid="team-member" data-login={login ?? ""} className="py-3">
       <div className="flex items-center gap-3">
         <span
           style={{ backgroundColor: isOwner ? "var(--accent-soft)" : "var(--bg-dock)", color: isOwner ? "var(--accent-soft-ink)" : "#fff" }}
@@ -253,8 +274,8 @@ function MemberRow({
             {isOwner
               ? ar ? "صاحب المحل · كل الصلاحيات" : "Owner · full access"
               : [
-                  m.username ? <span key="u" dir="ltr">@{m.username}</span> : null,
-                  `${m.username ? " · " : ""}${ar ? ROLE_LABEL[m.staffRole ?? "cashier"].ar : ROLE_LABEL[m.staffRole ?? "cashier"].en}`,
+                  login ? <span key="u" dir="ltr">{login}</span> : null,
+                  `${login ? " · " : ""}${ar ? ROLE_LABEL[m.staffRole ?? "cashier"].ar : ROLE_LABEL[m.staffRole ?? "cashier"].en}`,
                   custom ? (ar ? " (معدّل)" : " (custom)") : "",
                   !m.active ? (ar ? " · متوقف" : " · off") : "",
                 ]}
@@ -286,6 +307,48 @@ function MemberRow({
               {formatDayTime(m.lastActionAt, locale)}
             </p>
           )}
+          {m.hasLogin && (
+            <form onSubmit={(e) => void saveEmail(e)} noValidate>
+              <label htmlFor={`staff-email-${m.id}`} className="mb-1.5 block text-sm font-bold text-[var(--ink)]">
+                {ar ? "إيميل الدخول" : "Sign-in email"}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id={`staff-email-${m.id}`}
+                  data-testid="member-email"
+                  type="email"
+                  dir="ltr"
+                  autoComplete="off"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailSaved(false);
+                  }}
+                  className="field-input h-11 min-w-0 flex-1 px-4 text-base"
+                />
+                <button
+                  type="submit"
+                  data-testid="member-email-save"
+                  disabled={busy !== null || !email.trim() || normalizeEmail(email) === (m.email ?? "")}
+                  className="btn-secondary h-11 shrink-0 px-4 text-sm"
+                >
+                  {busy === "email" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  <span>{ar ? "حفظ" : "Save"}</span>
+                </button>
+              </div>
+              {(emailSaved || !m.email) && (
+                <p
+                  role={emailSaved ? "status" : undefined}
+                  style={{ color: emailSaved ? "var(--positive)" : "var(--ink-muted)" }}
+                  className="mt-1.5 text-xs font-semibold"
+                >
+                  {emailSaved
+                    ? ar ? "اتحفظ. من دلوقتي يدخل بالإيميل ده ونفس كلمة المرور." : "Saved. They now sign in with this email and the same password."
+                    : ar ? `لسه بيدخل بـ «${m.username}». اكتب إيميله عشان يدخل بيه.` : `Still signs in as “${m.username}”. Add their email to switch.`}
+                </p>
+              )}
+            </form>
+          )}
           <RolePicker
             value={role}
             onChange={(r) => {
@@ -300,8 +363,8 @@ function MemberRow({
               {error}
             </p>
           )}
-          {newPassword && m.username && (
-            <CredentialsCard name={m.name} username={m.username} password={newPassword} locale={locale} onClose={() => setNewPassword(null)} />
+          {newPassword && login && (
+            <CredentialsCard name={m.name} login={login} password={newPassword} locale={locale} onClose={() => setNewPassword(null)} />
           )}
           <div className="flex flex-wrap gap-2">
             <button type="button" data-testid="member-save" disabled={!dirty || busy !== null} onClick={() => void save()} className="btn-primary h-10 px-5 text-sm">
@@ -346,7 +409,7 @@ function AddStaffForm({
   const state = useAppState();
   const ar = locale === "ar";
   const [name, setName] = useState("");
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState(makePassword);
   const [role, setRole] = useState<StaffRole>("cashier");
   const [perms, setPerms] = useState(presets.cashier);
@@ -356,35 +419,34 @@ function AddStaffForm({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const u = normalizeStaffUsername(username);
+    const login = normalizeEmail(email);
     if (!name.trim()) return setError(errorText("INVALID_NAME", locale));
-    if (!isValidStaffUsername(u)) return setError(errorText("INVALID_USERNAME", locale));
+    if (!isValidEmail(login)) return setError(errorText("INVALID_EMAIL", locale));
     if (password.length < 8) return setError(errorText("WEAK_PASSWORD", locale));
     setBusy(true);
-    const r = await state.createStaff({ name: name.trim(), username: u, password, staffRole: role, permissions: perms });
+    const r = await state.createStaff({ name: name.trim(), email: login, password, staffRole: role, permissions: perms });
     setBusy(false);
     if (!r.ok) return setError(errorText(r.code, locale));
     onAdded(r.member, password);
   };
 
   return (
-    <form data-testid="add-staff-form" onSubmit={(e) => void submit(e)} className="space-y-4 rounded-2xl border border-[var(--border)] p-4 sm:p-5">
+    <form data-testid="add-staff-form" onSubmit={(e) => void submit(e)} noValidate className="space-y-4 rounded-2xl border border-[var(--border)] p-4 sm:p-5">
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="staff-name" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">{ar ? "اسم الموظف" : "Name"}</label>
           <input id="staff-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className="field-input h-12 w-full px-4 text-base" />
         </div>
         <div>
-          <label htmlFor="staff-username" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">{ar ? "اسم المستخدم (إنجليزي)" : "Username"}</label>
+          <label htmlFor="staff-email" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">{ar ? "إيميل الموظف" : "Staff member's email"}</label>
           <input
-            id="staff-username"
+            id="staff-email"
+            type="email"
             dir="ltr"
-            autoCapitalize="none"
-            autoCorrect="off"
-            value={username}
-            onChange={(e) => setUsername(normalizeStaffUsername(e.target.value))}
-            placeholder="karim"
-            maxLength={30}
+            autoComplete="off"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            maxLength={254}
             className="field-input h-12 w-full px-4 text-base"
           />
         </div>
@@ -429,7 +491,7 @@ export function TeamManager() {
   const [team, setTeam] = useState<TeamList | null>(null);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [created, setCreated] = useState<{ name: string; username: string; password: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; login: string; password: string } | null>(null);
 
   const { listTeam } = state;
   const load = useCallback(async () => {
@@ -453,8 +515,8 @@ export function TeamManager() {
           <h1 className="text-3xl font-bold text-[var(--ink)]">{ar ? "الفريق" : "Team"}</h1>
           <p style={{ color: "var(--ink-muted)" }} className="mt-1 text-sm font-semibold">
             {ar
-              ? "كل موظف بيدخل باسم مستخدم وكلمة مرور، وكل ختم بيتسجّل باسمه في سجل النشاط."
-              : "Each staff member signs in with a username and password; every stamp is logged under their name."}
+              ? "كل موظف بيدخل بإيميله وكلمة مرور، وكل ختم بيتسجّل باسمه في سجل النشاط."
+              : "Each staff member signs in with their email and a password; every stamp is logged under their name."}
           </p>
         </div>
         {!adding && (
@@ -477,7 +539,7 @@ export function TeamManager() {
           onAdded={(m, password) => {
             setTeam((t) => (t ? { ...t, staff: [...t.staff, m] } : t));
             setAdding(false);
-            setCreated({ name: m.name, username: m.username ?? "", password });
+            setCreated({ name: m.name, login: m.email ?? "", password });
           }}
         />
       )}

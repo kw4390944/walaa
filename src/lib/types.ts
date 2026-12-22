@@ -302,6 +302,8 @@ export type StaffRole = "cashier" | "manager";
 export interface TeamMember {
   id: string;
   name: string;
+  /** What staff sign in with; null for older staff who still use a username */
+  email: string | null;
   username: string | null;
   role: "owner" | "staff";
   staffRole: StaffRole | null;

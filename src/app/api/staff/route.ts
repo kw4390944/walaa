@@ -1,21 +1,39 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { STAFF_EMAIL_DOMAIN, isValidStaffUsername, normalizeStaffUsername } from "@/lib/staff";
+import { STAFF_EMAIL_DOMAIN, isValidEmail, normalizeEmail } from "@/lib/staff";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Staff logins (username + password) need Supabase's admin API, so they are made here.
+ * Staff logins (email + password) need Supabase's admin API, so they are made here.
  * The owner's own session token proves who is asking; the database checks again
  * (service_add_staff / service_staff_login) that they own an active shop.
  *
- * POST { action: "create", username, password, name, staffRole, permissions? }
+ * An email that already has an account (an owner, or staff anywhere) is always refused:
+ * an existing login is never attached to a shop or changed from here.
+ *
+ * POST { action: "create", email, password, name, staffRole, permissions? }
  * POST { action: "password", memberId, password }
+ * POST { action: "email", memberId, email }
  */
 type Body =
-  | { action: "create"; username?: string; password?: string; name?: string; staffRole?: string; permissions?: Record<string, boolean> }
-  | { action: "password"; memberId?: string; password?: string };
+  | { action: "create"; email?: string; password?: string; name?: string; staffRole?: string; permissions?: Record<string, boolean> }
+  | { action: "password"; memberId?: string; password?: string }
+  | { action: "email"; memberId?: string; email?: string };
+
+/** A real address: the made-up staff domain is only for old username logins */
+function readEmail(raw: unknown): string | null {
+  const email = normalizeEmail(String(raw ?? ""));
+  return isValidEmail(email) && !email.endsWith(`@${STAFF_EMAIL_DOMAIN}`) ? email : null;
+}
+
+function emailProblem(err: { code?: string; message?: string } | null): string | null {
+  if (err?.code === "email_exists" || err?.code === "user_already_exists") return "EMAIL_TAKEN";
+  if (/already|exists|registered/i.test(err?.message ?? "")) return "EMAIL_TAKEN";
+  if (err?.code === "email_address_invalid") return "INVALID_EMAIL";
+  return null;
+}
 
 const fail = (code: string, status = 400) => NextResponse.json({ ok: false, code }, { status });
 
@@ -41,48 +59,46 @@ export async function POST(request: Request) {
     return fail("PERMISSION_DENIED", 403);
   }
 
-  const password = String(body.password ?? "");
-  if (password.length < 8 || password.length > 72) return fail("WEAK_PASSWORD");
+  const password = body.action === "email" ? "" : String(body.password ?? "");
+  if (body.action !== "email" && (password.length < 8 || password.length > 72)) return fail("WEAK_PASSWORD");
 
   if (body.action === "create") {
-    const username = normalizeStaffUsername(String(body.username ?? ""));
-    if (!isValidStaffUsername(username)) return fail("INVALID_USERNAME");
+    const email = readEmail(body.email);
+    if (!email) return fail("INVALID_EMAIL");
     const name = String(body.name ?? "").trim();
     if (!name || name.length > 40) return fail("INVALID_NAME");
     const staffRole = body.staffRole === "manager" ? "manager" : "cashier";
 
     const { data: created, error: createErr } = await db.auth.admin.createUser({
-      email: `${username}@${STAFF_EMAIL_DOMAIN}`,
+      email,
       password,
       email_confirm: true,
       app_metadata: { walaa_role: "staff" },
       user_metadata: { full_name: name },
     });
     if (createErr || !created?.user) {
-      const taken = /already|exists|registered/i.test(createErr?.message ?? "");
-      return fail(taken ? "USERNAME_TAKEN" : "CREATE_FAILED", taken ? 409 : 500);
+      const problem = emailProblem(createErr);
+      return fail(problem ?? "CREATE_FAILED", problem === "EMAIL_TAKEN" ? 409 : problem ? 400 : 500);
     }
 
     const { data: member, error: addErr } = await db.rpc("service_add_staff", {
       p_owner_id: ownerId,
       p_user_id: created.user.id,
-      p_username: username,
+      p_username: null,
       p_name: name,
       p_staff_role: staffRole,
       p_permissions: body.permissions ?? null,
     });
     if (addErr) {
-      // Undo the login so the username can be used again
+      // Undo the login so the email can be used again
       await db.auth.admin.deleteUser(created.user.id).catch(() => {});
-      const code = /duplicate|unique/i.test(addErr.message)
-        ? "USERNAME_TAKEN"
-        : (addErr.message.match(/[A-Z_]{6,}/)?.[0] ?? "CREATE_FAILED");
+      const code = addErr.message.match(/[A-Z_]{6,}/)?.[0] ?? "CREATE_FAILED";
       return fail(code, code === "ACCESS_REQUIRED" ? 403 : 400);
     }
     return NextResponse.json({ ok: true, member });
   }
 
-  if (body.action === "password") {
+  if (body.action === "password" || body.action === "email") {
     const memberId = String(body.memberId ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(memberId)) return fail("BAD_REQUEST");
     const { data: userId, error } = await db.rpc("service_staff_login", {
@@ -90,6 +106,16 @@ export async function POST(request: Request) {
       p_member_id: memberId,
     });
     if (error || !userId) return fail("STAFF_NOT_FOUND", 404);
+    if (body.action === "email") {
+      const email = readEmail(body.email);
+      if (!email) return fail("INVALID_EMAIL");
+      const { error: emailErr } = await db.auth.admin.updateUserById(String(userId), { email, email_confirm: true });
+      if (emailErr) {
+        const problem = emailProblem(emailErr);
+        return fail(problem ?? "UPDATE_FAILED", problem === "EMAIL_TAKEN" ? 409 : problem ? 400 : 500);
+      }
+      return NextResponse.json({ ok: true });
+    }
     const { error: updErr } = await db.auth.admin.updateUserById(String(userId), { password });
     if (updErr) return fail("UPDATE_FAILED", 500);
     return NextResponse.json({ ok: true });

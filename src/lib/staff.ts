@@ -1,13 +1,25 @@
 import type { StaffPermission } from "./types";
 
-/** Staff logins are Supabase users with this made-up address; staff only ever type the username. */
+/** Lower-cased and trimmed, the way logins are stored */
+export function normalizeEmail(raw: string) {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmail(email: string) {
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(email);
+}
+
+/**
+ * Staff now sign in with their own email. Staff made before that have a username, stored
+ * as a login with this made-up address; they keep it until the owner gives them an email.
+ */
 export const STAFF_EMAIL_DOMAIN = "staff.walaa.app";
 
 export function normalizeStaffUsername(raw: string) {
   return raw.trim().toLowerCase().replace(/\s+/g, "");
 }
 
-/** 3–30 characters: English letters, numbers, dot, dash, underscore; starts with a letter or number */
+/** Old usernames. 3–30 characters: English letters, numbers, dot, dash, underscore; starts with a letter or number */
 export function isValidStaffUsername(username: string) {
   return /^[a-z0-9][a-z0-9._-]{2,29}$/.test(username);
 }

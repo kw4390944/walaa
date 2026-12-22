@@ -28,7 +28,7 @@ import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useAppState } from "@/lib/design-context";
 import { IndustryEmblem } from "@/components/industry-icons";
 import type { BusinessCategory } from "@/lib/types";
-import { isValidStaffUsername, normalizeStaffUsername, staffEmail } from "@/lib/staff";
+import { isValidEmail, isValidStaffUsername, normalizeStaffUsername, staffEmail } from "@/lib/staff";
 
 const CATEGORIES: BusinessCategory[] = [
   "barbershop",
@@ -200,7 +200,7 @@ export function LoginClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLiveSupabase]);
 
-  /** One form for everyone: an email is an owner, anything else is a staff username. */
+  /** Everyone signs in with an email. Staff made before that may still type their old username. */
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -208,7 +208,7 @@ export function LoginClient() {
     const id = identifier.trim();
     if (!id || !password) {
       setError(
-        isRtl ? "اكتب الإيميل أو اسم المستخدم، وكلمة المرور" : "Enter your email or username, and your password",
+        isRtl ? "اكتب الإيميل وكلمة المرور" : "Enter your email and password",
       );
       return;
     }
@@ -218,8 +218,8 @@ export function LoginClient() {
         ? "الإيميل أو كلمة المرور غلط"
         : "Wrong email or password"
       : isRtl
-        ? "اسم المستخدم أو كلمة المرور غلط. لو انت صاحب المحل، اكتب الإيميل كامل."
-        : "Wrong username or password. If you own the shop, type your full email.";
+        ? "البيانات غلط. اكتب الإيميل كامل وكلمة المرور."
+        : "Wrong details. Type your full email and your password.";
     if (!isEmail && !isValidStaffUsername(normalizeStaffUsername(id))) {
       setError(wrongDetails);
       return;
@@ -267,7 +267,7 @@ export function LoginClient() {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+    if (!isValidEmail(email.trim())) {
       setError(isRtl ? "اكتب إيميل صحيح" : "Enter a valid email");
       return;
     }
@@ -562,7 +562,7 @@ export function LoginClient() {
               )}
               <div>
                 <label htmlFor="li-id" className="mb-1.5 block text-sm font-bold text-[var(--ink)]">
-                  {isRtl ? "الإيميل أو اسم المستخدم" : "Email or username"}
+                  {isRtl ? "الإيميل" : "Email"}
                 </label>
                 <input
                   id="li-id"
@@ -574,16 +574,10 @@ export function LoginClient() {
                   autoCorrect="off"
                   spellCheck={false}
                   autoComplete="username"
-                  aria-describedby="li-id-hint"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   className="field-input h-13 w-full px-4 text-base font-medium"
                 />
-                <p id="li-id-hint" style={{ color: "var(--ink-muted)" }} className="mt-1.5 text-xs font-semibold">
-                  {isRtl
-                    ? "صاحب المحل بالإيميل، والموظف باسم المستخدم."
-                    : "Owners use their email, staff use their username."}
-                </p>
               </div>
 
               <PasswordField

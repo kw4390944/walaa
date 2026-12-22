@@ -140,7 +140,7 @@ interface AppStateContextValue {
   listTeam: () => Promise<TeamList | null>;
   createStaff: (input: {
     name: string;
-    username: string;
+    email: string;
     password: string;
     staffRole: StaffRole;
     permissions?: Record<StaffPermission, boolean>;
@@ -150,6 +150,8 @@ interface AppStateContextValue {
     patch: { name?: string; staffRole?: StaffRole; permissions?: Record<StaffPermission, boolean>; active?: boolean },
   ) => Promise<{ ok: true; member: TeamMember } | { ok: false; code: string }>;
   resetStaffPassword: (memberId: string, password: string) => Promise<{ ok: boolean; code?: string }>;
+  /** Changes the email a staff member signs in with (also moves old username logins to an email) */
+  setStaffEmail: (memberId: string, email: string) => Promise<{ ok: boolean; code?: string }>;
   updateBusiness: (businessId: string, patch: Partial<Business>) => void;
   registerBusinessDemo: (input: {
     name: string;
@@ -1575,6 +1577,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return {
       id: String(raw.id),
       name: String(raw.name ?? ""),
+      email: (raw.email as string | null) ?? null,
       username: (raw.username as string | null) ?? null,
       role: raw.role === "owner" ? "owner" : "staff",
       staffRole: raw.staffRole === "manager" ? "manager" : raw.staffRole === "cashier" ? "cashier" : null,
@@ -1697,7 +1700,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       };
     }
     const owner: TeamMember = {
-      id: "demo-owner", name: locale === "ar" ? "صاحب المحل" : "Owner", username: null, role: "owner", staffRole: null,
+      id: "demo-owner", name: locale === "ar" ? "صاحب المحل" : "Owner", email: null, username: null, role: "owner", staffRole: null,
       permissions: ALL_PERMISSIONS, active: true, hasLogin: true, createdAt: new Date().toISOString(), lastActionAt: null, stampsToday: 0,
     };
     return { staff: [owner, ...demoTeam], presets: DEMO_PRESETS };
@@ -1729,9 +1732,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         if (!r.ok) return r;
         return { ok: true, member: mapTeamMember(r.member ?? {}) };
       }
-      if (demoTeam.some((m) => m.username === input.username)) return { ok: false, code: "USERNAME_TAKEN" };
+      if (demoTeam.some((m) => m.email === input.email)) return { ok: false, code: "EMAIL_TAKEN" };
       const member: TeamMember = {
-        id: uniqueId("member"), name: input.name, username: input.username, role: "staff", staffRole: input.staffRole,
+        id: uniqueId("member"), name: input.name, email: input.email, username: null, role: "staff", staffRole: input.staffRole,
         permissions: input.permissions ?? DEMO_PRESETS[input.staffRole], active: true, hasLogin: true,
         createdAt: new Date().toISOString(), lastActionAt: null, stampsToday: 0,
       };
@@ -1789,6 +1792,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [isOwnerAuthenticated, staffApi],
   );
 
+  const setStaffEmail = useCallback<AppStateContextValue["setStaffEmail"]>(
+    async (memberId, email) => {
+      if (getBrowserSupabase() && isOwnerAuthenticated) {
+        const r = await staffApi({ action: "email", memberId, email });
+        return r.ok ? { ok: true } : { ok: false, code: r.code };
+      }
+      if (demoTeam.some((m) => m.id !== memberId && m.email === email)) return { ok: false, code: "EMAIL_TAKEN" };
+      setDemoTeam((prev) => prev.map((m) => (m.id === memberId ? { ...m, email } : m)));
+      return { ok: true };
+    },
+    [isOwnerAuthenticated, staffApi, demoTeam],
+  );
+
   return (
     <AppStateContext.Provider
       value={{
@@ -1837,6 +1853,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         createStaff,
         updateStaff,
         resetStaffPassword,
+        setStaffEmail,
         updateBusiness,
         registerBusinessDemo,
         signUpOwnerPendingDemo,
