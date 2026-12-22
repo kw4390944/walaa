@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { StartClient } from "./start-client";
 
 const title = "تاني: زبونك يرجعلك تاني";
-const description = "كارت أختام على موبايل زبونك باسم محلك. كل زيارة بختم، ولما يكمّل ياخد هدية. ولو اتأخر، هتعرف وتفكّره.";
+const description = "كارت على موبايل زبونك باسم محلك. كل زيارة بختم، ولما يكمّل ليه هدية.";
 
 /** Landing page for shop owners arriving from social media. */
 export const metadata: Metadata = {

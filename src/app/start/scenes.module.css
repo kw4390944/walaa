@@ -1,0 +1,344 @@
+/* Looping pictures under the three steps. Each base style is a sensible still
+   frame, used as it is when the visitor prefers no motion. */
+.stage {
+  position: relative;
+  height: 290px;
+  overflow: hidden;
+  border-radius: 28px;
+  background-color: #46266a;
+  color: #2a1140;
+}
+
+.phone {
+  position: absolute;
+  overflow: hidden;
+  border: 6px solid #160822;
+  border-radius: 26px;
+  background-color: #ffffff;
+}
+
+/* ---------------------------------------------------------------- 1. Scan */
+.poster {
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 142px);
+  display: flex;
+  width: 132px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-radius: 18px;
+  background-color: #ffffff;
+  padding: 14px 14px 10px;
+  transform: translateY(-50%);
+}
+
+.posterText {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.scanPhone {
+  top: calc(50% - 112px);
+  left: calc(50% + 14px);
+  width: 122px;
+  height: 224px;
+  background-color: #2a1140;
+  animation: phoneMove 6s ease-in-out infinite;
+}
+
+.camera {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #d9c8f2;
+}
+
+.scanLine {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  right: 10px;
+  height: 4px;
+  border-radius: 4px;
+  background-color: #ff5436;
+  opacity: 0;
+  animation: scanLine 6s ease-in-out infinite;
+}
+
+.openedCard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background-color: #2a1140;
+  color: #ffffff;
+  animation: cardOpen 6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.openedName {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.dot {
+  width: 14px;
+  height: 14px;
+  border: 1.5px dashed #d9c8f2;
+  border-radius: 50%;
+}
+
+@keyframes phoneMove {
+  0%,
+  8% {
+    transform: translateX(0);
+  }
+  22%,
+  52% {
+    transform: translateX(-88px);
+  }
+  66%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes scanLine {
+  0%,
+  22% {
+    opacity: 0;
+    transform: translateY(-44px);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-44px);
+  }
+  34% {
+    transform: translateY(44px);
+  }
+  43% {
+    opacity: 1;
+    transform: translateY(-44px);
+  }
+  46%,
+  100% {
+    opacity: 0;
+    transform: translateY(-44px);
+  }
+}
+
+@keyframes cardOpen {
+  0%,
+  46% {
+    transform: translateY(100%);
+  }
+  56%,
+  93% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  97% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  98%,
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* -------------------------------------------------------------- 2. Stamps */
+.card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: min(88%, 300px);
+  justify-content: space-between;
+  gap: 6px;
+  border-radius: 22px;
+  background-color: #2a1140;
+  padding: 40px 16px;
+  transform: translate(-50%, -50%);
+}
+
+.slot {
+  position: relative;
+  flex: 1;
+  max-width: 48px;
+  aspect-ratio: 1;
+  border: 1.5px dashed rgba(217, 200, 242, 0.6);
+  border-radius: 50%;
+}
+
+.stamp {
+  position: absolute;
+  inset: -3px;
+  animation: 7s linear infinite;
+}
+
+.stamp1 {
+  animation-name: stamp1;
+}
+.stamp2 {
+  animation-name: stamp2;
+}
+.stamp3 {
+  animation-name: stamp3;
+}
+.stamp4 {
+  animation-name: stamp4;
+}
+.stamp5 {
+  animation-name: stamp5;
+}
+
+/* Each stamp lands at its own time; all of them clear together */
+@keyframes stamp1 {
+  0%, 6% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
+  9%, 92% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; transform: scale(0.6); }
+}
+@keyframes stamp2 {
+  0%, 17% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
+  20%, 92% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; transform: scale(0.6); }
+}
+@keyframes stamp3 {
+  0%, 28% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
+  31%, 92% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; transform: scale(0.6); }
+}
+@keyframes stamp4 {
+  0%, 39% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
+  42%, 92% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; transform: scale(0.6); }
+}
+@keyframes stamp5 {
+  0%, 50% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
+  53%, 92% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; transform: scale(0.6); }
+}
+
+.gift {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: inherit;
+  background-color: #46266a;
+  color: #ffffff;
+  opacity: 0;
+  animation: giftShow 7s linear infinite;
+}
+
+.giftStamp {
+  position: relative;
+  display: flex;
+  width: 124px;
+  height: 124px;
+  align-items: center;
+  justify-content: center;
+  animation: giftPop 7s linear infinite;
+}
+
+.giftText {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+@keyframes giftShow {
+  0%, 60% { opacity: 0; }
+  63%, 90% { opacity: 1; }
+  /* The emptied card is what shows again */
+  95%, 100% { opacity: 0; }
+}
+
+@keyframes giftPop {
+  0%, 60% { transform: scale(0.3) rotate(-20deg); }
+  65% { transform: scale(1.14) rotate(5deg); }
+  68% { transform: scale(0.97) rotate(-2deg); }
+  71%, 100% { transform: none; }
+}
+
+/* ----------------------------------------------------------- 3. Reminders */
+.lockPhone {
+  top: 34px;
+  left: 50%;
+  width: 196px;
+  height: 330px;
+  border-radius: 34px;
+  background-color: #ffc629;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.clock {
+  display: block;
+  margin-top: 26px;
+  font-family: var(--font-baloo), var(--font-ui);
+  font-size: 2.9rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.note {
+  position: absolute;
+  top: 142px;
+  left: 50%;
+  display: flex;
+  width: min(92%, 300px);
+  align-items: center;
+  gap: 12px;
+  border-radius: 20px;
+  background-color: #ffffff;
+  padding: 13px 14px;
+  box-shadow: 0 12px 28px -10px rgba(22, 8, 34, 0.6);
+  transform: translateX(-50%);
+  animation: note 8s ease-in-out infinite both;
+}
+
+.noteSecond {
+  opacity: 0;
+  animation-delay: 4s;
+}
+
+@keyframes note {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -150px) scale(0.92);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(-50%, 6px);
+  }
+  9%,
+  38% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  46% {
+    opacity: 1;
+    transform: translate(-190%, 0);
+  }
+  47%,
+  100% {
+    opacity: 0;
+    transform: translate(-190%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage * {
+    animation: none !important;
+  }
+}
