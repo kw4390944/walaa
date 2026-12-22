@@ -11,6 +11,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!SLUG_RE.test(slug)) return {};
   return {
     manifest: `/api/manifest?slug=${slug}`,
+    // The default share image speaks to shop owners; customers get the plain icon
+    openGraph: { title: "تاني — Tany", images: [{ url: "/icons/tany-icon-512.png", width: 512, height: 512 }] },
     robots: { index: false, follow: false },
   };
 }

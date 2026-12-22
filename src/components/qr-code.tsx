@@ -15,7 +15,7 @@ interface QrCodeSvgProps {
 export function QrCodeSvg({
   value,
   size = 148,
-  darkColor = "#09090B",
+  darkColor = "#2A1140",
   lightColor = "#FFFFFF",
   className,
   label = "QR Code",

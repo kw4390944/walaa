@@ -363,8 +363,8 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
               <div className="flex items-start gap-3">
                 <div
                   style={{
-                    backgroundColor: "#F4EEE1",
-                    color: "#141416",
+                    backgroundColor: "var(--dock-logo-bg)",
+                    color: "var(--dock-logo-ink)",
                   }}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 >

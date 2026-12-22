@@ -8,7 +8,7 @@ import { Bell, LayoutGrid, LogOut, QrCode, Sparkles, UserCog, Users, UtensilsCro
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
-import { ThemeToggle, WalaaMark } from "@/components/walaa-mark";
+import { BrandMark, BrandWordmark, ThemeToggle } from "@/components/brand-mark";
 import { IndustryEmblem } from "@/components/industry-icons";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -40,7 +40,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     links.forEach((l) => l.setAttribute("href", "/dashboard.webmanifest"));
     const title = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
     const prevTitle = title?.getAttribute("content") ?? null;
-    title?.setAttribute("content", "ولاء المحل");
+    title?.setAttribute("content", "تاني للمحل");
     return () => {
       links.forEach((l, i) => l.setAttribute("href", previous[i] ?? "/manifest.webmanifest"));
       if (title && prevTitle !== null) title.setAttribute("content", prevTitle);
@@ -126,13 +126,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           className="no-print sticky hidden w-[232px] shrink-0 flex-col px-3 py-5 text-white lg:flex xl:w-[256px]"
         >
           <Link href="/dashboard" className="flex items-center gap-2.5 px-2" aria-label={t.brand}>
-            <WalaaMark variant="light" className="h-9 w-9" />
-            <span className="text-lg font-extrabold tracking-tight">{locale === "ar" ? "ولاء" : "Walaa"}</span>
+            <BrandMark className="h-9 w-9" />
+            <BrandWordmark locale={locale} className={locale === "ar" ? "h-7" : "h-4"} />
           </Link>
 
           <div className="mt-6 flex items-center gap-2.5 rounded-2xl bg-white/[0.07] p-2.5">
             <span
-              style={{ backgroundColor: "#F4EEE1", color: "#141416" }}
+              style={{ backgroundColor: "var(--dock-logo-bg)", color: "var(--dock-logo-ink)" }}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
             >
               <IndustryEmblem category={activeBusiness.category} className="h-[18px] w-[18px]" />
@@ -197,7 +197,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 aria-label={t.brand}
                 className="flex h-10 w-10 shrink-0 items-center justify-center transition-transform duration-150 active:scale-95 lg:hidden"
               >
-                <WalaaMark variant="auto" className="h-9 w-9" />
+                <BrandMark className="h-9 w-9" />
               </Link>
 
               {/* Shop identity (the sidebar shows it on desktop) */}

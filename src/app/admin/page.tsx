@@ -15,7 +15,7 @@ import { springs } from "@/lib/motion";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useAppState } from "@/lib/design-context";
 import { IndustryEmblem } from "@/components/industry-icons";
-import { WalaaMark } from "@/components/walaa-mark";
+import { BrandMark } from "@/components/brand-mark";
 import { AdminPlans } from "@/components/admin-plans";
 import type { AdminPlan, BusinessCategory, PaymentMethod } from "@/lib/types";
 
@@ -229,7 +229,7 @@ export default function AdminControlRoomPage() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#0A0C10] text-white/60">
+      <div className="flex min-h-dvh items-center justify-center bg-[#160822] text-white/60">
         {isRtl ? "جاري التحميل..." : "Loading..."}
       </div>
     );
@@ -237,15 +237,15 @@ export default function AdminControlRoomPage() {
 
   if (!isAdminUser) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0A0C10] px-4 text-[#F2F4F7]">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#160822] px-4 text-[#F7F3FC]">
         <form
           onSubmit={(e) => void handleAdminSignIn(e)}
-          className="w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#12151C] p-7"
+          className="w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#22103A] p-7"
         >
           <div className="flex items-center gap-3">
-            <WalaaMark variant="light" className="h-9 w-9" />
+            <BrandMark className="h-9 w-9" />
             <div>
-              <h1 className="text-lg font-extrabold">{isRtl ? "ولاء · الإدارة" : "Walaa · Control Room"}</h1>
+              <h1 className="text-lg font-extrabold">{isRtl ? "تاني · الإدارة" : "Tany · Control Room"}</h1>
               <p className="text-xs text-white/50">{isRtl ? "دخول الأدمن فقط" : "Admin sign in"}</p>
             </div>
           </div>
@@ -289,7 +289,7 @@ export default function AdminControlRoomPage() {
           <button
             type="submit"
             disabled={loginBusy}
-            className="h-11 w-full cursor-pointer rounded-full bg-[#CDE0FA] text-sm font-extrabold text-[#111318]"
+            className="h-11 w-full cursor-pointer rounded-full bg-[#FFE08A] text-sm font-extrabold text-[#2A1140]"
           >
             {isRtl ? "دخول لوحة الإدارة" : "Sign in to Control Room"}
           </button>
@@ -299,17 +299,17 @@ export default function AdminControlRoomPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#0A0C10] text-[#F2F4F7]">
+    <div className="min-h-dvh bg-[#160822] text-[#F7F3FC]">
       <header
         style={{ paddingTop: "calc(var(--safe-top) + 0.875rem)" }}
-        className="sticky top-0 z-30 border-b border-white/10 bg-[#0A0C10]/95 px-4 pb-3.5 backdrop-blur-md sm:px-6"
+        className="sticky top-0 z-30 border-b border-white/10 bg-[#160822]/95 px-4 pb-3.5 backdrop-blur-md sm:px-6"
       >
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <WalaaMark variant="light" className="h-8 w-8" />
+            <BrandMark className="h-8 w-8" />
             <div>
               <h1 className="text-base font-extrabold leading-tight">
-                {isRtl ? "ولاء · لوحة التحكم الإدارية" : "Walaa · Control Room"}
+                {isRtl ? "تاني · لوحة التحكم الإدارية" : "Tany · Control Room"}
               </h1>
               <p className="text-xs text-white/50">
                 {isRtl ? "متصل مباشرة بـ Supabase" : "Live Supabase Control Room"}
@@ -356,8 +356,8 @@ export default function AdminControlRoomPage() {
             { n: vitals.expired, label: isRtl ? "منتهي" : "Expired", accent: false },
             { n: vitals.totalClients, label: isRtl ? "عملاء المنصة" : "Clients", accent: false },
           ].map((v) => (
-            <div key={v.label} className="bg-[#12151C] p-4">
-              <p className={`tnum text-2xl font-extrabold leading-none ${v.accent ? "text-[#7AB3FF]" : "text-white"}`}>
+            <div key={v.label} className="bg-[#22103A] p-4">
+              <p className={`tnum text-2xl font-extrabold leading-none ${v.accent ? "text-[#FFC629]" : "text-white"}`}>
                 {v.n}
               </p>
               <p className="mt-1.5 text-[11px] font-bold text-white/50">{v.label}</p>
@@ -366,7 +366,7 @@ export default function AdminControlRoomPage() {
         </div>
 
         {/* Needs Attention Queue */}
-        <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#12151C]">
+        <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#22103A]">
           <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
             <div className="flex items-center gap-2.5">
               <ShieldAlert className="h-5 w-5 text-amber-400" />
@@ -409,7 +409,7 @@ export default function AdminControlRoomPage() {
                   <div className="flex shrink-0 items-center gap-2">
                     {entry.phoneWa && (
                       <a
-                        href={waLink(entry.phoneWa, isRtl ? `أهلاً ${entry.ownerName}، بخصوص تفعيل "${entry.shopName}" على ولاء...` : `Hi ${entry.ownerName}, regarding "${entry.shopName}" on Walaa...`)}
+                        href={waLink(entry.phoneWa, isRtl ? `أهلاً ${entry.ownerName}، بخصوص تفعيل "${entry.shopName}" على تاني...` : `Hi ${entry.ownerName}, regarding "${entry.shopName}" on Tany...`)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-2.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/15"
@@ -421,7 +421,7 @@ export default function AdminControlRoomPage() {
                     <button
                       type="button"
                       onClick={() => void handleGrant(entry.ownerId, 30)}
-                      className="h-8 cursor-pointer rounded-lg bg-[#CDE0FA]/15 px-3 text-xs font-bold text-[#7AB3FF] hover:bg-[#CDE0FA]/25"
+                      className="h-8 cursor-pointer rounded-lg bg-[#FFE08A]/15 px-3 text-xs font-bold text-[#FFC629] hover:bg-[#FFE08A]/25"
                     >
                       {isRtl ? "+ شهر" : "+30d"}
                     </button>
@@ -441,7 +441,7 @@ export default function AdminControlRoomPage() {
           </h2>
 
           {enriched.length === 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-[#12151C] p-10 text-center text-sm text-white/50">
+            <div className="rounded-2xl border border-white/10 bg-[#22103A] p-10 text-center text-sm text-white/50">
               {isRtl
                 ? "لا توجد محلات مسجلة بعد — عندما يسجل أي صاحب محل من /login سيظهر هنا فوراً"
                 : "No businesses signed up yet — any shop signing up at /login appears here immediately"}
@@ -469,11 +469,11 @@ export default function AdminControlRoomPage() {
                     key={entry.ownerId}
                     type="button"
                     onClick={() => setSelectedId(entry.ownerId)}
-                    className="flex cursor-pointer flex-col justify-between rounded-2xl border border-white/10 bg-[#12151C] p-4 text-start transition-colors hover:border-white/25 hover:bg-[#161A23]"
+                    className="flex cursor-pointer flex-col justify-between rounded-2xl border border-white/10 bg-[#22103A] p-4 text-start transition-colors hover:border-white/25 hover:bg-[#2C1748]"
                   >
                     <div className="flex w-full items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/8 text-[#CDE0FA]">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/8 text-[#FFE08A]">
                           {entry.category ? <IndustryEmblem category={entry.category} className="h-5 w-5" /> : <Store className="h-5 w-5" />}
                         </span>
                         <div className="min-w-0">
@@ -518,7 +518,7 @@ export default function AdminControlRoomPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
               transition={springs.snappy}
-              className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/12 bg-[#141821] p-6 text-white shadow-2xl sm:rounded-3xl"
+              className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/12 bg-[#26123F] p-6 text-white shadow-2xl sm:rounded-3xl"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -538,7 +538,7 @@ export default function AdminControlRoomPage() {
 
               <div className="mt-5 flex items-center justify-between rounded-2xl border border-white/10 bg-black/30 p-4 text-sm">
                 <span className="flex items-center gap-2 text-white/60">
-                  <CalendarClock className="h-4 w-4 text-[#7AB3FF]" />
+                  <CalendarClock className="h-4 w-4 text-[#FFC629]" />
                   <span>{isRtl ? "صلاحية الاشتراك حتى" : "Access expires"}</span>
                 </span>
                 <span dir="ltr" className="bidi-ltr tnum font-bold text-white">
@@ -582,7 +582,7 @@ export default function AdminControlRoomPage() {
                       key={opt.days}
                       type="button"
                       onClick={() => void handleGrant(selectedEntry.ownerId, opt.days)}
-                      className="h-11 cursor-pointer rounded-xl border border-[#7AB3FF]/30 bg-[#7AB3FF]/12 px-2 text-xs font-bold text-[#CDE0FA] hover:bg-[#7AB3FF]/25"
+                      className="h-11 cursor-pointer rounded-xl border border-[#FFC629]/30 bg-[#FFC629]/12 px-2 text-xs font-bold text-[#FFE08A] hover:bg-[#FFC629]/25"
                     >
                       {isRtl ? opt.ar : opt.en}
                     </button>
@@ -644,8 +644,8 @@ export default function AdminControlRoomPage() {
                         href={waLink(
                           selectedEntry.phoneWa,
                           isRtl
-                            ? `أهلاً ${selectedEntry.ownerName}، دي كلمة مرور مؤقتة لحسابك في ولاء:\n${tempPassword.value}\nادخل بيها وغيّرها من صفحة "البرنامج" ← "تغيير كلمة المرور".`
-                            : `Hi ${selectedEntry.ownerName}, here is a temporary password for your Walaa account:\n${tempPassword.value}\nSign in with it, then change it under "Card" → "Change password".`,
+                            ? `أهلاً ${selectedEntry.ownerName}، دي كلمة مرور مؤقتة لحسابك في تاني:\n${tempPassword.value}\nادخل بيها وغيّرها من صفحة "البرنامج" ← "تغيير كلمة المرور".`
+                            : `Hi ${selectedEntry.ownerName}, here is a temporary password for your Tany account:\n${tempPassword.value}\nSign in with it, then change it under "Card" → "Change password".`,
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -674,8 +674,8 @@ export default function AdminControlRoomPage() {
                   href={waLink(
                     selectedEntry.phoneWa,
                     isRtl
-                      ? `أهلاً ${selectedEntry.ownerName}، تم تفعيل اشتراك "${selectedEntry.shopName}" على ولاء بنجاح! تقدر تدخل دلوقتي.`
-                      : `Hi ${selectedEntry.ownerName}, your Walaa subscription for "${selectedEntry.shopName}" is now active!`,
+                      ? `أهلاً ${selectedEntry.ownerName}، تم تفعيل اشتراك "${selectedEntry.shopName}" على تاني بنجاح! تقدر تدخل دلوقتي.`
+                      : `Hi ${selectedEntry.ownerName}, your Tany subscription for "${selectedEntry.shopName}" is now active!`,
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -696,7 +696,7 @@ export default function AdminControlRoomPage() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/15 bg-[#1B2130] px-5 py-2.5 text-sm font-bold text-white shadow-xl"
+            className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/15 bg-[#341C54] px-5 py-2.5 text-sm font-bold text-white shadow-xl"
           >
             {toast}
           </motion.div>

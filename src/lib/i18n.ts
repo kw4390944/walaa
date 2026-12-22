@@ -6,7 +6,7 @@ import type { Locale } from "./types";
  */
 export const COPY = {
   ar: {
-    brand: "ولاء",
+    brand: "تاني",
     screens: {
       studio: "الرئيسية",
       card: "البطاقة",
@@ -113,7 +113,7 @@ export const COPY = {
     },
   },
   en: {
-    brand: "Walaa",
+    brand: "Tany",
     screens: {
       studio: "Home",
       card: "Card",

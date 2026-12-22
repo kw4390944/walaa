@@ -7,7 +7,7 @@ export async function createServerSupabaseClient() {
 
   if (!url || !anonKey) {
     throw new Error(
-      "Walaa Supabase environment variables are missing. Configure .env.local from .env.example.",
+      "Supabase environment variables are missing. Configure .env.local from .env.example.",
     );
   }
 

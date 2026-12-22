@@ -7,7 +7,7 @@ import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 import { forgetCard, getSavedCardToken } from "@/lib/card-storage";
 import { unsubscribeCardFromPush } from "@/lib/push-client";
-import { ThemeToggle, WalaaMark } from "./walaa-mark";
+import { BrandMark, BrandWordmark, ThemeToggle } from "./brand-mark";
 
 /** Customer "log out": take the card off this phone (it stays safe on the shop's side). */
 async function logOutCustomer(slug: string) {
@@ -62,8 +62,8 @@ export function StudioBar() {
         className="mx-auto flex h-14 max-w-xl items-center justify-between gap-2 rounded-full px-3 backdrop-blur-md sm:px-4"
       >
         <div className="flex shrink-0 items-center gap-2 ps-1 text-sm font-bold text-[var(--ink)]">
-          <WalaaMark variant="auto" className="h-7 w-7 shrink-0" />
-          <span>{t.brand}</span>
+          <BrandMark className="h-8 w-8 shrink-0" />
+          <BrandWordmark locale={locale} className={ar ? "h-6" : "h-3.5"} />
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

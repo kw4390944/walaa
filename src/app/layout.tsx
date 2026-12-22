@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cairo, Plus_Jakarta_Sans } from "next/font/google";
+import { Baloo_Bhaijaan_2, Cairo, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppStateProvider } from "@/lib/design-context";
 import { StudioBar } from "@/components/studio-bar";
@@ -19,26 +19,48 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const appUrl = process.env.NEXT_PUBLIC_APP_URL?.startsWith("http")
+  ? process.env.NEXT_PUBLIC_APP_URL
+  : "https://walaa-tau.vercel.app";
+
+/** Brand lettering, used for headings */
+const baloo = Baloo_Bhaijaan_2({
+  subsets: ["arabic", "latin"],
+  weight: ["700", "800"],
+  variable: "--font-baloo",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "ولاء — Walaa",
+  metadataBase: new URL(appUrl),
+  title: "تاني — Tany",
   description: "بطاقات ولاء رقمية وتنبيهات عودة تلقائية للمحلات والأنشطة المحلية.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
-      { url: "/icons/walaa-icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/walaa-icon-512.png", sizes: "512x512", type: "image/png" },
+      { url: "/icons/tany-favicon.svg", type: "image/svg+xml" },
+      { url: "/icons/tany-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/tany-icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/icons/tany-apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "تاني — Tany",
+    description: "كارت على موبايل زبونك باسم محلك. كل زيارة بختم، ولما يكمّل ليه هدية.",
+    siteName: "Tany",
+    locale: "ar_EG",
+    type: "website",
+    images: [{ url: "/tany-link-preview.png", width: 1200, height: 630 }],
   },
   appleWebApp: {
     capable: true,
-    title: "ولاء",
+    title: "تاني",
     statusBarStyle: "black-translucent",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#141416",
+  themeColor: "#2a1140",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -54,7 +76,7 @@ export default function RootLayout({
       lang="ar"
       dir="rtl"
       data-direction="daylight"
-      className={[cairo.variable, plusJakarta.variable].join(" ")}
+      className={[cairo.variable, plusJakarta.variable, baloo.variable].join(" ")}
     >
       <body>
         <div aria-hidden className="safe-top-scrim no-print" />

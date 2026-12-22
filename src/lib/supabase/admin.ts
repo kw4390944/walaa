@@ -14,7 +14,7 @@ export function createAdminSupabaseClient() {
 
   if (!url || !serviceKey) {
     throw new Error(
-      "Walaa server credentials (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY) are missing.",
+      "Server credentials (NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY) are missing.",
     );
   }
 

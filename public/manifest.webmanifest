@@ -1,6 +1,6 @@
 {
-  "name": "ولاء — Walaa",
-  "short_name": "ولاء",
+  "name": "تاني — Tany",
+  "short_name": "تاني",
   "description": "بطاقات ولاء رقمية وتنبيهات عودة تلقائية للمحلات والأنشطة المحلية.",
   "id": "/",
   "start_url": "/?source=pwa",
@@ -9,23 +9,23 @@
   "orientation": "any",
   "dir": "rtl",
   "lang": "ar",
-  "background_color": "#141416",
-  "theme_color": "#141416",
+  "background_color": "#2a1140",
+  "theme_color": "#2a1140",
   "icons": [
     {
-      "src": "/icons/walaa-icon-192.png",
+      "src": "/icons/tany-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/walaa-icon-512.png",
+      "src": "/icons/tany-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/walaa-icon-maskable-512.png",
+      "src": "/icons/tany-icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

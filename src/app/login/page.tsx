@@ -10,7 +10,7 @@ import { springs } from "@/lib/motion";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useAppState } from "@/lib/design-context";
 import { IndustryEmblem } from "@/components/industry-icons";
-import { WalaaMark } from "@/components/walaa-mark";
+import { BrandMark } from "@/components/brand-mark";
 import type { BusinessCategory } from "@/lib/types";
 import { isValidStaffUsername, normalizeStaffUsername, staffEmail } from "@/lib/staff";
 
@@ -279,8 +279,8 @@ export default function OwnerLoginPage() {
   if (gated) {
     const waText = encodeURIComponent(
       isRtl
-        ? `أهلاً، سجلت محلي "${gated.shopName}" في ولاء وأريد تفعيل الاشتراك.\nالبريد: ${gated.email}\nالواتساب: ${gated.phoneWa}`
-        : `Hi, I signed up my shop "${gated.shopName}" on Walaa and would like to activate access.\nEmail: ${gated.email}\nWhatsApp: ${gated.phoneWa}`,
+        ? `أهلاً، سجلت محلي "${gated.shopName}" في تاني وأريد تفعيل الاشتراك.\nالبريد: ${gated.email}\nالواتساب: ${gated.phoneWa}`
+        : `Hi, I signed up my shop "${gated.shopName}" on Tany and would like to activate access.\nEmail: ${gated.email}\nWhatsApp: ${gated.phoneWa}`,
     );
     const waHref = `https://wa.me/${WHATSAPP_NUMBER}?text=${waText}`;
 
@@ -413,7 +413,7 @@ export default function OwnerLoginPage() {
         className="p-7 sm:p-8"
       >
         <div className="flex flex-col items-center text-center">
-          <WalaaMark variant="auto" className="h-11 w-11" />
+          <BrandMark className="h-16 w-16" />
           <h1 className="mt-3 text-2xl font-bold text-[var(--ink)]">
             {mode === "signin"
               ? isRtl
@@ -424,8 +424,8 @@ export default function OwnerLoginPage() {
                   ? "دخول الموظفين"
                   : "Staff sign in"
                 : isRtl
-                ? "سجّل محلك في ولاء"
-                : "Register your shop on Walaa"}
+                ? "سجّل محلك في تاني"
+                : "Register your shop on Tany"}
           </h1>
         </div>
 
@@ -525,8 +525,8 @@ export default function OwnerLoginPage() {
                 <a
                   href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
                     isRtl
-                      ? `أهلاً، نسيت كلمة المرور بتاعة حسابي في ولاء.\nالبريد: ${email.trim() || "—"}`
-                      : `Hi, I forgot my Walaa password.\nEmail: ${email.trim() || "—"}`,
+                      ? `أهلاً، نسيت كلمة المرور بتاعة حسابي في تاني.\nالبريد: ${email.trim() || "—"}`
+                      : `Hi, I forgot my Tany password.\nEmail: ${email.trim() || "—"}`,
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"

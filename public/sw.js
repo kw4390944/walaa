@@ -1,13 +1,13 @@
-/* Walaa PWA & Web Push Service Worker */
+/* PWA & Web Push Service Worker */
+// These cache names are shared with installed apps and the log-out button: keep them.
 const CACHE_NAME = "walaa-shell-v2";
 const PAGE_CACHE = "walaa-pages-v2";
 const PRECACHE_URLS = [
   "/manifest.webmanifest",
-  "/icons/walaa-icon-192.png",
-  "/icons/walaa-icon-512.png",
-  "/icons/apple-touch-icon.png",
-  "/icons/walaa-logo-light.png",
-  "/icons/walaa-logo-dark.png",
+  "/icons/tany-icon-192.png",
+  "/icons/tany-icon-512.png",
+  "/icons/tany-apple-touch-icon.png",
+  "/icons/tany-badge-96.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -90,7 +90,7 @@ self.addEventListener("fetch", (event) => {
 /* Web push: stamp added, gift ready, inactivity reminders */
 self.addEventListener("push", (event) => {
   if (!event.data) return;
-  let payload = { title: "ولاء — Walaa", body: "", url: "/" };
+  let payload = { title: "تاني — Tany", body: "", url: "/" };
   try {
     payload = { ...payload, ...event.data.json() };
   } catch {
@@ -99,8 +99,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/icons/walaa-icon-192.png",
-      badge: "/icons/walaa-icon-192.png",
+      icon: "/icons/tany-icon-192.png",
+      badge: "/icons/tany-badge-96.png",
       tag: payload.tag || undefined,
       data: { url: payload.url || "/" },
     }),

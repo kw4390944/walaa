@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 /**
  * Registers /sw.js cleanly on mount so Android Chrome & iOS Safari
- * recognize Walaa as an installable Home-Screen PWA and Web Push target.
+ * recognize the app as an installable Home-Screen PWA and Web Push target.
  */
 export function PwaRegistrar() {
   useEffect(() => {

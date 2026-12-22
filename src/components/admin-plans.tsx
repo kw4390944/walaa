@@ -139,7 +139,7 @@ export function AdminPlans({
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {plans.map((p, i) => (
-          <div key={p.isNew ? `new-${i}` : p.id} data-testid="plan-card" className="rounded-2xl border border-white/10 bg-[#12151C] p-4">
+          <div key={p.isNew ? `new-${i}` : p.id} data-testid="plan-card" className="rounded-2xl border border-white/10 bg-[#22103A] p-4">
             <div className="grid grid-cols-2 gap-2">
               {p.isNew ? (
                 <input
@@ -192,7 +192,7 @@ export function AdminPlans({
                     aria-pressed={on}
                     onClick={() => patch(i, { features: { ...p.features, [k]: !on } })}
                     className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-bold ${
-                      on ? "border-[#7AB3FF]/50 bg-[#7AB3FF]/20 text-[#CDE0FA]" : "border-white/12 bg-transparent text-white/45 line-through"
+                      on ? "border-[#FFC629]/50 bg-[#FFC629]/20 text-[#FFE08A]" : "border-white/12 bg-transparent text-white/45 line-through"
                     }`}
                   >
                     {isRtl ? FEATURE_LABELS[k]?.ar ?? k : FEATURE_LABELS[k]?.en ?? k}
@@ -206,7 +206,7 @@ export function AdminPlans({
                 disabled={!p.dirty || busy !== null}
                 onClick={() => void save(p)}
                 data-testid="plan-save"
-                className="h-9 flex-1 cursor-pointer rounded-xl bg-[#7AB3FF] text-sm font-bold text-[#0B1220] disabled:opacity-40"
+                className="h-9 flex-1 cursor-pointer rounded-xl bg-[#FFC629] text-sm font-bold text-[#2A1140] disabled:opacity-40"
               >
                 {isRtl ? "احفظ" : "Save"}
               </button>

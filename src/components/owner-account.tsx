@@ -137,8 +137,8 @@ export function OwnerAccount() {
           </h2>
           <p style={{ color: "var(--ink-secondary)" }} className="text-sm font-medium leading-relaxed">
             {isRtl
-              ? "هتظهر أيقونة «ولاء — المحل» على الشاشة الرئيسية وتفتح اللوحة على طول."
-              : "A “Walaa Shop” icon on your home screen that opens straight into the dashboard."}
+              ? "هتظهر أيقونة «تاني للمحل» على الشاشة الرئيسية وتفتح اللوحة على طول."
+              : "A “تاني للمحل” icon on your home screen that opens straight into the dashboard."}
           </p>
           {canPrompt ? (
             <button type="button" onClick={() => void promptInstall()} className="btn-primary h-11 px-6 text-sm">

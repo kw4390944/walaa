@@ -3,7 +3,7 @@
 import React from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { IndustryEmblem, IndustryStampSeal } from "./industry-icons";
-import { WalaaMark } from "./walaa-mark";
+import { BrandMark, StampShape } from "./brand-mark";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
@@ -20,10 +20,8 @@ interface LoyaltyCardProps {
 }
 
 /**
- * Signature Brushed-Obsidian & Platinum-Ice Titanium Walaa Pass.
- * Harmonizes directly with Walaa's cool ice-blue app palette:
- * brushed anodized obsidian metal + machined recessed wells + sculpted platinum-ice
- * industry coin seals + prominent transparent Walaa logo signature (zero VIP badge clutter).
+ * The customer's card: purple with yellow scalloped stamps carrying the shop's own
+ * trade icon, dashed rings for the visits still to come, and the Tany stamp in the corner.
  */
 export function LoyaltyCard({
   business,
@@ -74,52 +72,29 @@ export function LoyaltyCard({
   return (
     <div
       style={{
-        backgroundColor: "#0D0F14",
+        backgroundColor: "var(--pass-bg)",
         color: "#FFFFFF",
         borderRadius: "24px",
-        border: "1px solid rgba(205, 224, 250, 0.22)",
-        boxShadow:
-          "inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 24px 48px -20px rgba(13, 21, 38, 0.58)",
+        boxShadow: "var(--shadow-pass)",
       }}
       className="relative w-full overflow-hidden p-6 sm:p-7"
     >
-      {/* Nano Banana Brushed Obsidian Titanium Surface Texture */}
-      <img
-        src="/icons/card-obsidian-texture.jpg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 select-none"
-      />
-
-      {/* Cool Ice-Titanium Diagonal Sheen + Edge Vignette */}
-      <div
-        aria-hidden="true"
-        style={{
-          background:
-            "radial-gradient(circle at 86% 4%, rgba(162, 200, 255, 0.16), transparent 48%), linear-gradient(165deg, rgba(13, 16, 24, 0.28) 0%, rgba(10, 12, 18, 0.74) 100%)",
-        }}
-        className="pointer-events-none absolute inset-0"
-      />
-
       {/* Subtle Engraved Industry Watermark */}
       <div
         aria-hidden="true"
-        style={{ color: "#CDE0FA" }}
+        style={{ color: "#D9C8F2" }}
         className="pointer-events-none absolute -end-5 -top-5 opacity-[0.07]"
       >
         <IndustryEmblem category={business.category} className="h-36 w-36" />
       </div>
 
-      {/* Top Row: Platinum-Rimmed Machined Shop Medallion + Reward Badge Only When Unlocked */}
+      {/* Top Row: Shop Medallion + Reward Badge Only When Unlocked */}
       <div className="relative z-10 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3.5">
           <div
             style={{
-              background: "linear-gradient(160deg, #252A36 0%, #13161E 100%)",
-              border: "1px solid rgba(205, 224, 250, 0.34)",
-              color: "#DCEAFF",
-              boxShadow:
-                "inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 14px -6px rgba(0, 0, 0, 0.7)",
+              backgroundColor: "rgba(217, 200, 242, 0.16)",
+              color: "#FFC629",
             }}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
           >
@@ -129,7 +104,7 @@ export function LoyaltyCard({
             <h2 className="truncate text-xl font-bold leading-snug tracking-tight text-white">
               {shopName}
             </h2>
-            <p className="truncate text-xs font-medium text-white/60 sm:text-sm">{neighborhood}</p>
+            <p className="truncate text-xs font-medium text-[#D9C8F2] sm:text-sm">{neighborhood}</p>
           </div>
         </div>
 
@@ -149,7 +124,7 @@ export function LoyaltyCard({
         <div className="relative z-10 mt-7">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p style={{ color: "rgba(205, 224, 250, 0.72)" }} className="text-xs font-semibold">
+              <p style={{ color: "#D9C8F2" }} className="text-xs font-semibold">
                 {isRtl ? "رصيد الأختام" : "Stamp balance"}
               </p>
               <motion.p
@@ -163,11 +138,11 @@ export function LoyaltyCard({
                 {currentStamps}
               </motion.p>
             </div>
-            <IndustryStampSeal category={business.category} className="h-10 w-10 text-[#CDE0FA]" />
+            <IndustryStampSeal category={business.category} className="h-10 w-10 text-[#D9C8F2]" />
           </div>
           <div
             className="mt-5 h-3 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: "rgba(8, 10, 15, 0.64)", border: "1px solid rgba(205, 224, 250, 0.13)" }}
+            style={{ backgroundColor: "rgba(217, 200, 242, 0.2)" }}
             role="progressbar"
             aria-valuenow={pct}
             aria-valuemin={0}
@@ -178,10 +153,10 @@ export function LoyaltyCard({
               animate={{ width: `${pct}%` }}
               transition={springs.gentle}
               className="h-full rounded-full"
-              style={{ background: "linear-gradient(90deg, #92BCF2 0%, #F2F7FF 100%)" }}
+              style={{ background: "#FFC629" }}
             />
           </div>
-          <p style={{ color: upcoming ? "#BFD8FA" : "#6EE7B7" }} className="mt-3 text-sm font-semibold">
+          <p style={{ color: upcoming ? "#FFC629" : "#6EE7B7" }} className="mt-3 text-sm font-semibold">
             {!business.gifts?.length
               ? isRtl
                 ? "اجمع أختام مع كل خدمة"
@@ -197,7 +172,7 @@ export function LoyaltyCard({
         </div>
       )}
 
-      {/* Middle Row: Recessed Machined Wells -> Sculpted Platinum-Ice Coin Seals */}
+      {/* Middle Row: one place per visit, filled ones stamped */}
       {!serviceMode && (
       <div className="relative z-10 mt-7">
         <div className={cn("grid gap-2.5 sm:gap-3", gridColsClass)}>
@@ -210,31 +185,17 @@ export function LoyaltyCard({
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ ...springs.bouncy, delay: animatePop ? idx * 0.035 : 0 }}
                 aria-label={filled ? `Stamp ${idx + 1} collected` : `Stamp ${idx + 1} remaining`}
-                style={
-                  filled
-                    ? {
-                        background:
-                          "linear-gradient(145deg, #F2F7FF 0%, #C6DFFB 54%, #92BCF2 100%)",
-                        color: "#0F141E",
-                        border: "1px solid rgba(255, 255, 255, 0.65)",
-                        boxShadow:
-                          "inset 0 1.5px 1px rgba(255, 255, 255, 0.75), 0 6px 16px -4px rgba(122, 179, 255, 0.38)",
-                      }
-                    : {
-                        backgroundColor: "rgba(8, 10, 15, 0.64)",
-                        color: "rgba(255, 255, 255, 0.44)",
-                        border: "1px solid rgba(205, 224, 250, 0.13)",
-                        boxShadow:
-                          "inset 0 2px 6px rgba(0, 0, 0, 0.78), 0 1px 0 rgba(255, 255, 255, 0.06)",
-                      }
-                }
-                className="flex aspect-square items-center justify-center rounded-full"
+                style={filled ? { color: "#2A1140" } : { color: "#D9C8F2", border: "1.5px dashed rgba(217, 200, 242, 0.6)" }}
+                className="relative flex aspect-square items-center justify-center rounded-full"
               >
                 {filled ? (
-                  <IndustryStampSeal
-                    category={business.category}
-                    className="h-5 w-5 sm:h-[22px] sm:w-[22px]"
-                  />
+                  <>
+                    <StampShape className="absolute inset-0 h-full w-full" />
+                    <IndustryStampSeal
+                      category={business.category}
+                      className="relative h-5 w-5 sm:h-[22px] sm:w-[22px]"
+                    />
+                  </>
                 ) : (
                   <span className="tnum text-sm font-bold">{idx + 1}</span>
                 )}
@@ -249,19 +210,19 @@ export function LoyaltyCard({
             {isRtl ? (
               <span className="tnum">
                 {currentStamps} من {business.stampsRequired}{" "}
-                <span className="text-sm font-medium text-white/58">{t.card.visits}</span>
+                <span className="text-sm font-medium text-[#D9C8F2]">{t.card.visits}</span>
               </span>
             ) : (
               <>
                 <span dir="ltr" className="bidi-ltr tnum inline-block">
                   {currentStamps} / {business.stampsRequired}
                 </span>{" "}
-                <span className="text-sm font-medium text-white/58">{t.card.visits}</span>
+                <span className="text-sm font-medium text-[#D9C8F2]">{t.card.visits}</span>
               </>
             )}
           </p>
           <p
-            style={{ color: hasReward ? "#6EE7B7" : "#BFD8FA" }}
+            style={{ color: hasReward ? "#6EE7B7" : "#FFC629" }}
             className="text-sm font-semibold"
           >
             {remainingText}
@@ -270,27 +231,27 @@ export function LoyaltyCard({
       </div>
       )}
 
-      {/* Tapered Platinum-Ice Hairline Divider */}
+      {/* Hairline Divider */}
       <div
         aria-hidden="true"
         style={{
           background:
-            "linear-gradient(90deg, transparent 0%, rgba(205, 224, 250, 0.3) 50%, transparent 100%)",
+            "linear-gradient(90deg, transparent 0%, rgba(217, 200, 242, 0.4) 50%, transparent 100%)",
         }}
         className="relative z-10 mt-5 h-px w-full"
       />
 
-      {/* Bottom Band: Next Reward + Prominent Transparent Walaa Logo */}
+      {/* Bottom Band: Next Reward + Tany stamp */}
       <div className="relative z-10 mt-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p style={{ color: "rgba(205, 224, 250, 0.72)" }} className="text-xs font-semibold">
+          <p style={{ color: "#D9C8F2" }} className="text-xs font-semibold">
             {serviceMode && !upcoming && bestReady ? (isRtl ? "هديتك" : "Your gift") : t.card.nextReward}
           </p>
           <p className="mt-0.5 truncate text-lg font-bold text-white">
             {serviceMode ? giftTitle || (isRtl ? "هدايا المحل قريبًا" : "Gifts coming soon") : rewardTitle}
           </p>
         </div>
-        <WalaaMark variant="light" className="h-10 w-10 shrink-0 sm:h-11 sm:w-11" />
+        <BrandMark className="h-10 w-10 shrink-0 sm:h-11 sm:w-11" />
       </div>
     </div>
   );

@@ -17,8 +17,8 @@ export function GET(req: NextRequest) {
   }
 
   const startUrl = TOKEN_RE.test(token) ? `/card/${slug}?t=${token.toLowerCase()}&source=pwa` : `/card/${slug}?source=pwa`;
-  const name = rawName ? `${rawName.slice(0, 40)} — ولاء` : "ولاء — Walaa";
-  const shortName = rawName ? rawName.slice(0, 12) : "ولاء";
+  const name = rawName ? `${rawName.slice(0, 40)} — تاني` : "تاني — Tany";
+  const shortName = rawName ? rawName.slice(0, 12) : "تاني";
 
   const manifest = {
     id: `/card/${slug}`,
@@ -31,12 +31,12 @@ export function GET(req: NextRequest) {
     orientation: "portrait",
     dir: "rtl",
     lang: "ar",
-    background_color: "#141416",
-    theme_color: "#141416",
+    background_color: "#2a1140",
+    theme_color: "#2a1140",
     icons: [
-      { src: "/icons/walaa-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/walaa-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/walaa-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/tany-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/tany-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/tany-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 

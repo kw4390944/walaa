@@ -446,7 +446,7 @@ export function CustomerCardView({
               <QrCodeSvg
                 value={qrPayload}
                 size={168}
-                darkColor="#111318"
+                darkColor="#2A1140"
                 lightColor="#FFFFFF"
                 label={`QR for ${currentBusiness.name}`}
               />
@@ -463,7 +463,7 @@ export function CustomerCardView({
                   <QrCodeSvg
                     value={`walaa:card:${currentCard.stampCode}`}
                     size={168}
-                    darkColor="#111318"
+                    darkColor="#2A1140"
                     lightColor="#FFFFFF"
                     label={isRtl ? "كود الختم بتاعك" : "Your stamp code"}
                   />

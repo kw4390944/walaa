@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useAppState } from "@/lib/design-context";
-import { WalaaMark } from "@/components/walaa-mark";
+import { BrandMark } from "@/components/brand-mark";
 
 export default function NotFound() {
   const { locale } = useAppState();
@@ -20,7 +20,7 @@ export default function NotFound() {
         }}
         className="flex w-full flex-col items-center p-8 sm:p-10"
       >
-        <WalaaMark variant="auto" className="h-12 w-12" />
+        <BrandMark className="h-12 w-12" />
         <p style={{ color: "var(--ink-muted)" }} className="tnum mt-5 text-sm font-bold">
           404
         </p>

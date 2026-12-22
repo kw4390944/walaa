@@ -48,9 +48,11 @@ export async function generateMetadata({
   if (t) q.set("t", t);
   if (name) q.set("n", name);
   return {
-    title: name ? `${name} — ولاء` : undefined,
+    title: name ? `${name} — تاني` : "تاني — Tany",
     manifest: `/api/manifest?${q.toString()}`,
-    appleWebApp: { capable: true, title: name ?? "ولاء", statusBarStyle: "black-translucent" },
+    appleWebApp: { capable: true, title: name ?? "تاني", statusBarStyle: "black-translucent" },
+    // The default share image speaks to shop owners; customers get the plain icon
+    openGraph: { title: name ? `${name} — تاني` : "تاني — Tany", images: [{ url: "/icons/tany-icon-512.png", width: 512, height: 512 }] },
     robots: { index: false, follow: false },
   };
 }

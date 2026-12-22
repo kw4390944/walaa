@@ -1,4 +1,4 @@
-# Walaa (ولاء) — Digital Loyalty & Return Reminders
+# Tany (تاني) — Digital Loyalty & Return Reminders
 
 Digital stamp cards and "come back" reminders for local shops in Egypt (barbershops, salons, cafés, car washes…).
 Customers keep their card on their phone (it can be added to the home screen); shop owners stamp, track and remind clients from a dashboard.
