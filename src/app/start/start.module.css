@@ -35,6 +35,10 @@
   line-height: 1.08;
 }
 
+[dir="ltr"] .h1 {
+  font-size: clamp(2.9rem, 13.4vw, 5.75rem);
+}
+
 .h2 {
   max-width: 22ch;
   font-size: clamp(2.1rem, 8.6vw, 3.75rem);
@@ -119,7 +123,7 @@
 
 /* Room at the end so the floating button never covers the links */
 .footer {
-  padding-block: 1.5rem calc(var(--safe-bottom) + 6rem);
+  padding-block: 1.5rem calc(var(--safe-bottom) + 5.25rem);
 }
 
 /* Always the left corner, in both languages */

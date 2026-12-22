@@ -1,5 +1,7 @@
 /** Landing page wording. Every line needs both languages. Keep it short. */
 
+import type { DemoType } from "./demo-logos";
+
 interface StartCopy {
   signIn: string;
   langToggle: string;
@@ -9,9 +11,8 @@ interface StartCopy {
   waMessage: string;
   demo: {
     typeLabel: string;
-    types: Record<"barbershop" | "salon" | "cafe" | "restaurant" | "car_wash", string>;
+    types: Record<DemoType, string>;
     cardLine: string;
-    shop: string;
     stamp: string;
     done: string;
     restart: string;
@@ -19,12 +20,11 @@ interface StartCopy {
   how: {
     title: string;
     scan: { title: string; body: string; poster: string; card: string };
-    stamps: { title: string; body: string; gift: string };
+    stamps: { title: string; body: string; shop: string; gift: string };
     remind: { title: string; body: string; now: string; notes: { shop: string; text: string }[] };
   };
   rhythm: {
-    title: [string, string];
-    body: string;
+    title: string;
     chartLabel: string;
     today: string;
     late: { name: string; habit: string; status: string };
@@ -46,9 +46,8 @@ const ar: StartCopy = {
   waMessage: "صباح الخير، عايز أعرف سعر برنامج «تاني».\nاسمي: \nاسم المحل: \nعدد الموظفين: ",
   demo: {
     typeLabel: "نوع المحل",
-    types: { barbershop: "حلاق", salon: "صالون", cafe: "كافيه", restaurant: "مطعم", car_wash: "غسيل عربيات" },
+    types: { barbershop: "حلاق", cafe: "كافيه", restaurant: "مطعم", car_wash: "مغسلة عربيات" },
     cardLine: "كل زيارة بختم",
-    shop: "محلك",
     stamp: "اختم زيارة",
     done: "الكارت كمل، والهدية جاهزة.",
     restart: "ابدأ كارت جديد",
@@ -57,11 +56,11 @@ const ar: StartCopy = {
     title: "بيشتغل إزاي؟",
     scan: {
       title: "الزبون يمسح الكود",
-      body: "الكارت يفتح على موبايله على طول.",
+      body: "الكارت يفتح على موبايله.",
       poster: "امسح الكود",
-      card: "محلك",
+      card: "كافيه",
     },
-    stamps: { title: "كل زيارة بختم", body: "يكمّل الكارت، ياخد هديته.", gift: "هديتك جاهزة" },
+    stamps: { title: "كل زيارة بختم", body: "يكمّل الكارت، ياخد هديته.", shop: "كافيه", gift: "هديتك جاهزة" },
     remind: {
       title: "لو اتأخر، نفكّره",
       body: "تذكير يوصله على موبايله.",
@@ -73,8 +72,7 @@ const ar: StartCopy = {
     },
   },
   rhythm: {
-    title: ["الزبون مش زعلان منك.", "ده نسيك."],
-    body: "«تاني» بيعرف كل زبون بييجي كل قد إيه، ويفكّره في وقته.",
+    title: "بنعرف كل زبون بييجي كل قد إيه، ونفكّره في وقته.",
     chartLabel: "مثال: زبون بييجي كل أسبوعين واتأخر فوصله تذكير، وزبون بييجي كل شهر ولسه في ميعاده.",
     today: "النهارده",
     late: { name: "أحمد", habit: "كل أسبوعين", status: "اتأخر، نفكّره" },
@@ -82,15 +80,15 @@ const ar: StartCopy = {
   },
   price: { title: "بكام؟", body: "ابعتلنا اسمك واسم محلك وعندك كام موظف، ونقولك السعر على واتساب." },
   fit: {
-    noTitle: "«تاني» مش ليك لو",
+    noTitle: "مش هنقدر نساعدك لو",
     no: [
       "زباينك بييجوا مرة في العمر ومش محتاجهم يرجعوا.",
       "مش ناوي تدّي هدية لحد. من غير هدية، الزبون هيجمّع ليه؟",
       "الشغل نفسه مزعّل الزباين. صلّح ده الأول، وبعدين كلّمنا.",
     ],
-    yesTitle: "«تاني» ليك لو",
+    yesTitle: "هنقدر نساعدك لو",
     yes: [
-      "عندك محل حلاقة أو صالون أو كافيه أو مطعم أو غسيل عربيات، والزبون المفروض ييجي كل شوية.",
+      "عندك محل حلاقة أو كافيه أو مطعم أو مغسلة عربيات، والزبون المفروض ييجي كل شوية.",
       "شغلك حلو والناس بتمشي مبسوطة، بس مش كلهم بيرجعوا.",
       "عايز تعرف مين غاب من غير كشكول ولا حفظ أسامي.",
     ],
@@ -123,9 +121,8 @@ const en: StartCopy = {
   waMessage: "Good morning, I'd like to know the price of Tany.\nMy name: \nShop name: \nNumber of staff: ",
   demo: {
     typeLabel: "Shop type",
-    types: { barbershop: "Barber", salon: "Salon", cafe: "Café", restaurant: "Restaurant", car_wash: "Car wash" },
+    types: { barbershop: "Barber", cafe: "Café", restaurant: "Restaurant", car_wash: "Car wash" },
     cardLine: "Every visit is a stamp",
-    shop: "Your shop",
     stamp: "Stamp a visit",
     done: "Card complete. The gift is ready.",
     restart: "Start a new card",
@@ -134,11 +131,16 @@ const en: StartCopy = {
     title: "How does it work?",
     scan: {
       title: "They scan the code",
-      body: "The card opens on their phone right away.",
+      body: "The card opens on their phone.",
       poster: "Scan me",
-      card: "Your shop",
+      card: "Café",
     },
-    stamps: { title: "Every visit is a stamp", body: "They fill the card, they get their gift.", gift: "Your gift is ready" },
+    stamps: {
+      title: "Every visit is a stamp",
+      body: "A full card gets a gift.",
+      shop: "Café",
+      gift: "Your gift is ready",
+    },
     remind: {
       title: "If they're late, we remind them",
       body: "A reminder lands on their phone.",
@@ -150,8 +152,7 @@ const en: StartCopy = {
     },
   },
   rhythm: {
-    title: ["They're not upset with you.", "They just forgot."],
-    body: "Tany learns how often each customer comes, and reminds them at the right time.",
+    title: "We learn how often each customer comes, and remind them on time.",
     chartLabel:
       "Example: a customer who comes every two weeks is late and gets a reminder; a customer who comes monthly is still on time.",
     today: "Today",
@@ -163,15 +164,15 @@ const en: StartCopy = {
     body: "Send us your name, your shop's name and how many staff you have, and we'll tell you the price on WhatsApp.",
   },
   fit: {
-    noTitle: "Tany is not for you if",
+    noTitle: "We can't help you if",
     no: [
       "Your customers come once in a lifetime and you don't need them back.",
       "You don't plan to give anyone a gift. Without one, why would they collect?",
       "Customers are unhappy with the work itself. Fix that first, then message us.",
     ],
-    yesTitle: "Tany is for you if",
+    yesTitle: "We can help you if",
     yes: [
-      "You run a barbershop, salon, café, restaurant or car wash, and customers should be coming back regularly.",
+      "You run a barbershop, café, restaurant or car wash, and customers should be coming back regularly.",
       "Your work is good and people leave happy, but they don't all return.",
       "You want to know who's missing without a notebook or memorizing names.",
     ],
@@ -192,7 +193,7 @@ const en: StartCopy = {
     ],
   },
   final: { title: "Let's make your shop's card", line: "One WhatsApp message, and we start." },
-  footer: { customer: "Have a card at a shop?", signUp: "Register your shop yourself" },
+  footer: { customer: "Have a card?", signUp: "Register your shop" },
 };
 
 export const START_COPY = { ar, en };

@@ -2,7 +2,7 @@
    frame, used as it is when the visitor prefers no motion. */
 .stage {
   position: relative;
-  height: 290px;
+  height: 270px;
   overflow: hidden;
   border-radius: 28px;
   background-color: #46266a;
@@ -21,16 +21,16 @@
 .poster {
   position: absolute;
   top: 50%;
-  left: calc(50% - 142px);
+  left: 50%;
   display: flex;
-  width: 132px;
+  width: 172px;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   border-radius: 18px;
   background-color: #ffffff;
-  padding: 14px 14px 10px;
-  transform: translateY(-50%);
+  padding: 16px 16px 10px;
+  transform: translate(-50%, -50%);
 }
 
 .posterText {
@@ -39,10 +39,10 @@
 }
 
 .scanPhone {
-  top: calc(50% - 112px);
-  left: calc(50% + 14px);
-  width: 122px;
-  height: 224px;
+  top: 18px;
+  left: calc(50% - 68px);
+  width: 136px;
+  height: 234px;
   background-color: #2a1140;
   animation: phoneMove 6s ease-in-out infinite;
 }
@@ -93,18 +93,18 @@
   border-radius: 50%;
 }
 
+/* The shop's code alone, then the phone comes up over it */
 @keyframes phoneMove {
   0%,
-  8% {
-    transform: translateX(0);
+  12% {
+    transform: translateY(270px);
   }
-  22%,
-  52% {
-    transform: translateX(-88px);
+  24%,
+  90% {
+    transform: translateY(0);
   }
-  66%,
   100% {
-    transform: translateX(0);
+    transform: translateY(270px);
   }
 }
 
@@ -138,18 +138,8 @@
     transform: translateY(100%);
   }
   56%,
-  93% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  97% {
-    opacity: 0;
-    transform: translateY(0);
-  }
-  98%,
   100% {
-    opacity: 0;
-    transform: translateY(100%);
+    transform: translateY(0);
   }
 }
 
@@ -160,12 +150,21 @@
   left: 50%;
   display: flex;
   width: min(88%, 300px);
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  gap: 22px;
   border-radius: 22px;
   background-color: #2a1140;
-  padding: 40px 16px;
+  padding: 24px 18px 28px;
+  color: #ffffff;
   transform: translate(-50%, -50%);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.2rem;
+  font-weight: 800;
 }
 
 .slot {
@@ -180,6 +179,10 @@
 .stamp {
   position: absolute;
   inset: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2a1140;
   animation: 7s linear infinite;
 }
 
@@ -272,7 +275,7 @@
 
 /* ----------------------------------------------------------- 3. Reminders */
 .lockPhone {
-  top: 34px;
+  top: 28px;
   left: 50%;
   width: 196px;
   height: 330px;
@@ -293,7 +296,7 @@
 
 .note {
   position: absolute;
-  top: 142px;
+  top: 128px;
   left: 50%;
   display: flex;
   width: min(92%, 300px);
@@ -315,7 +318,7 @@
 @keyframes note {
   0% {
     opacity: 0;
-    transform: translate(-50%, -150px) scale(0.92);
+    transform: translate(-50%, -140px) scale(0.92);
   }
   6% {
     opacity: 1;

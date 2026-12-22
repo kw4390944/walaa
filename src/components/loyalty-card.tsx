@@ -17,6 +17,8 @@ interface LoyaltyCardProps {
   direction: DesignDirection;
   locale: Locale;
   highlightNewest?: boolean;
+  /** Shown instead of the trade icon (landing page examples) */
+  logo?: React.ComponentType<{ className?: string }>;
 }
 
 /**
@@ -29,6 +31,7 @@ export function LoyaltyCard({
   rewardsAvailable,
   locale,
   highlightNewest = false,
+  logo: Logo,
 }: LoyaltyCardProps) {
   const reduced = useReducedMotion();
   const isRtl = locale === "ar";
@@ -85,7 +88,7 @@ export function LoyaltyCard({
         style={{ color: "#D9C8F2" }}
         className="pointer-events-none absolute -end-5 -top-5 opacity-[0.07]"
       >
-        <IndustryEmblem category={business.category} className="h-36 w-36" />
+        {Logo ? <Logo className="h-36 w-36" /> : <IndustryEmblem category={business.category} className="h-36 w-36" />}
       </div>
 
       {/* Top Row: Shop Medallion + Reward Badge Only When Unlocked */}
@@ -98,7 +101,7 @@ export function LoyaltyCard({
             }}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
           >
-            <IndustryEmblem category={business.category} className="h-6 w-6" animate />
+            {Logo ? <Logo className="h-7 w-7" /> : <IndustryEmblem category={business.category} className="h-6 w-6" animate />}
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-xl font-bold leading-snug tracking-tight text-white">
@@ -191,10 +194,14 @@ export function LoyaltyCard({
                 {filled ? (
                   <>
                     <StampShape className="absolute inset-0 h-full w-full" />
-                    <IndustryStampSeal
-                      category={business.category}
-                      className="relative h-5 w-5 sm:h-[22px] sm:w-[22px]"
-                    />
+                    {Logo ? (
+                      <Logo className="relative h-[45%] w-[45%]" />
+                    ) : (
+                      <IndustryStampSeal
+                        category={business.category}
+                        className="relative h-5 w-5 sm:h-[22px] sm:w-[22px]"
+                      />
+                    )}
                   </>
                 ) : (
                   <span className="tnum text-sm font-bold">{idx + 1}</span>

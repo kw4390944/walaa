@@ -5,10 +5,12 @@ import { Gift } from "lucide-react";
 import { BrandMark, StampShape } from "@/components/brand-mark";
 import { QrCodeSvg } from "@/components/qr-code";
 import type { START_COPY } from "./copy";
+import { DEMO_LOGOS } from "./demo-logos";
 import s from "./scenes.module.css";
 
 type HowCopy = (typeof START_COPY)["ar"]["how"];
 
+const CafeLogo = DEMO_LOGOS.cafe;
 const QR_VALUE = "https://walaa-tau.vercel.app/start";
 
 /** A phone moves over the shop's code, reads it, and the card opens on it. */
@@ -16,16 +18,16 @@ export function ScanScene({ copy }: { copy: HowCopy["scan"] }) {
   return (
     <div aria-hidden className={s.stage}>
       <div className={s.poster}>
-        <QrCodeSvg value={QR_VALUE} size={104} />
+        <QrCodeSvg value={QR_VALUE} size={136} />
         <span className={s.posterText}>{copy.poster}</span>
       </div>
       <div className={`${s.phone} ${s.scanPhone}`}>
         <div className={s.camera}>
-          <QrCodeSvg value={QR_VALUE} size={78} />
+          <QrCodeSvg value={QR_VALUE} size={92} />
           <span className={s.scanLine} />
         </div>
         <div className={s.openedCard}>
-          <BrandMark className="h-12 w-12" />
+          <CafeLogo className="h-12 w-12 text-[#ffc629]" />
           <span className={s.openedName}>{copy.card}</span>
           <span className="flex gap-1">
             {[0, 1, 2, 3, 4].map((i) => (
@@ -43,13 +45,20 @@ export function StampsScene({ copy }: { copy: HowCopy["stamps"] }) {
   return (
     <div aria-hidden className={s.stage}>
       <div className={s.card}>
+        <span className={s.cardHead}>
+          <CafeLogo className="h-8 w-8 text-[#ffc629]" />
+          {copy.shop}
+        </span>
+        <span className="flex justify-between gap-1.5">
         {[s.stamp1, s.stamp2, s.stamp3, s.stamp4, s.stamp5].map((cls, i) => (
           <span key={i} className={s.slot}>
             <span className={`${s.stamp} ${cls}`}>
-              <BrandMark className="h-full w-full" />
+              <StampShape className="absolute inset-0 h-full w-full" />
+              <CafeLogo className="relative h-[48%] w-[48%]" />
             </span>
           </span>
         ))}
+        </span>
       </div>
       <div className={s.gift}>
         <span className={s.giftStamp}>
