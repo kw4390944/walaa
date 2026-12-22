@@ -21,7 +21,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL?.startsWith("http")
   ? process.env.NEXT_PUBLIC_APP_URL
-  : "https://walaa-tau.vercel.app";
+  : "https://tany-eg.vercel.app";
 
 /** Brand lettering, used for headings */
 const baloo = Baloo_Bhaijaan_2({

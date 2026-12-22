@@ -23,7 +23,7 @@ select cron.schedule(
   '*/15 * * * *',
   $$
     select net.http_post(
-      url := 'https://walaa-tau.vercel.app/api/push/flush',
+      url := 'https://tany-eg.vercel.app/api/push/flush',
       headers := '{"Content-Type": "application/json"}'::jsonb,
       body := '{}'::jsonb
     );

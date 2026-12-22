@@ -22,7 +22,7 @@ export default function ProgramSettingsPage() {
   const appOrigin =
     typeof window !== "undefined"
       ? window.location.origin
-      : process.env.NEXT_PUBLIC_APP_URL || "https://walaa-tau.vercel.app";
+      : process.env.NEXT_PUBLIC_APP_URL || "https://tany-eg.vercel.app";
   const joinUrl = `${appOrigin}/join/${activeBusiness.slug}`;
 
   return (

@@ -113,7 +113,7 @@ export default function CustomersPage() {
   }, [cards, customers, activeBusiness.id, query, cardsPaged, remoteIds]);
 
   const cardWhatsAppLink = (phoneE164: string, name: string, token: string) => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://walaa-tau.vercel.app";
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://tany-eg.vercel.app";
     const url = `${origin}${cardPath(activeBusiness.slug, token)}`;
     const shop = isRtl ? activeBusiness.nameAr : activeBusiness.name;
     const text = isRtl

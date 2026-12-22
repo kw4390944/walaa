@@ -11,7 +11,7 @@ import s from "./scenes.module.css";
 type HowCopy = (typeof START_COPY)["ar"]["how"];
 
 const CafeLogo = DEMO_LOGOS.cafe;
-const QR_VALUE = "https://walaa-tau.vercel.app/start";
+const QR_VALUE = "https://tany-eg.vercel.app/start";
 
 /** A phone moves over the shop's code, reads it, and the card opens on it. */
 export function ScanScene({ copy }: { copy: HowCopy["scan"] }) {

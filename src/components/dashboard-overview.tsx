@@ -89,7 +89,7 @@ export function DashboardOverview({ business: businessProp }: DashboardOverviewP
   const appOrigin =
     typeof window !== "undefined"
       ? window.location.origin
-      : process.env.NEXT_PUBLIC_APP_URL || "https://walaa-tau.vercel.app";
+      : process.env.NEXT_PUBLIC_APP_URL || "https://tany-eg.vercel.app";
   const enrollmentUrl = `${appOrigin}/join/${business.slug}`;
 
   const todayLabel = new Date().toLocaleDateString(isRtl ? "ar-EG" : "en-GB", {
