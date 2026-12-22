@@ -58,8 +58,8 @@ function CredentialsCard({
   const ar = locale === "ar";
   const [copied, setCopied] = useState(false);
   const text = ar
-    ? `أهلاً ${name}، ده حسابك في تاني:\nالرابط: ${loginUrl()} (اختار «موظف»)\nاسم المستخدم: ${username}\nكلمة المرور: ${password}`
-    : `Hi ${name}, here's your Tany account:\nLink: ${loginUrl()} (choose “Staff”)\nUsername: ${username}\nPassword: ${password}`;
+    ? `أهلاً ${name}، ده حسابك في تاني:\nالرابط: ${loginUrl()}\nاسم المستخدم: ${username}\nكلمة المرور: ${password}`
+    : `Hi ${name}, here's your Tany account:\nLink: ${loginUrl()}\nUsername: ${username}\nPassword: ${password}`;
   return (
     <div data-testid="staff-credentials" style={{ backgroundColor: "var(--tile-mint)" }} className="rounded-2xl p-4">
       <div className="flex items-start justify-between gap-2">

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function BusinessOnboardingPage() {
-  redirect("/login");
+  redirect("/login?view=signup");
 }
