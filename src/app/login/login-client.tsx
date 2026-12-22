@@ -859,7 +859,7 @@ export function LoginClient() {
             {
               view: "signup-shop" as const,
               icon: Store,
-              title: isRtl ? "محلك جديد على تاني؟" : "New to Tany?",
+              title: isRtl ? "محل جديد؟" : "New shop?",
               text: isRtl ? "سجّل محلك" : "Register your shop",
             },
             {
