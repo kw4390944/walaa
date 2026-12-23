@@ -109,8 +109,6 @@ interface AppStateContextValue {
   /** Last failed save/stamp in live mode, shown by the dashboard shell. */
   actionError: string | null;
   clearActionError: () => void;
-  /** Push any pending (debounced) settings edits to the server now. */
-  flushBusinessSaves: () => Promise<boolean>;
   /** Patch one card from a server answer (e.g. a customer claimed the live QR). */
   applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) => void;
   /** Server-side totals (live shops). Null in demo mode: count from `cards`. */
@@ -304,8 +302,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [workspaceTotals, setWorkspaceTotals] = useState<WorkspaceTotals | null>(null);
   const [dueCardIds, setDueCardIds] = useState<string[] | null>(null);
-  const pendingPatchRef = useRef<Record<string, unknown>>({});
-  const saveTimerRef = useRef<number | null>(null);
 
   const uniqueId = (prefix: string) =>
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -520,7 +516,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           neighborhoodAr: String(b.address_ar || b.address || ""),
           stampsRequired: Number(p.stamps_required ?? 5),
           rewardTitle: String(p.reward_title ?? "Free Reward"),
-          rewardTitleAr: String(p.reward_title_ar ?? "مكافأة مجانية"),
+          rewardTitleAr: String(p.reward_title_ar ?? "هدية مجانية"),
           stampCooldownMinutes: Number(p.stamp_cooldown_minutes ?? 10),
           remindersEnabled: Boolean(b.reminders_enabled ?? true),
           inactivityDays: Number(b.inactivity_days ?? 20),
@@ -647,92 +643,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [locale],
   );
 
-  const flushBusinessSaves = useCallback(async (): Promise<boolean> => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const { reminderHour, smartReminders, missYouEnabled, missYouMessage, missYouMessageAr, ...patch } =
-      pendingPatchRef.current as Partial<Business>;
-    pendingPatchRef.current = {};
-    const sb = getBrowserSupabase();
-    if (!sb || !isOwnerAuthenticated) return true;
-    if (
-      smartReminders !== undefined ||
-      missYouEnabled !== undefined ||
-      missYouMessage !== undefined ||
-      missYouMessageAr !== undefined
-    ) {
-      const { data: optRes, error: optErr } = await sb.rpc("owner_set_reminder_options", {
-        p_smart: smartReminders ?? null,
-        p_miss_you: missYouEnabled ?? null,
-        p_miss_you_message: missYouMessage ?? null,
-        p_miss_you_message_ar: missYouMessageAr ?? null,
-      });
-      if (optErr || !optRes?.ok) {
-        reportError(
-          optRes?.code === "INVALID_MESSAGE" ? "اكتب نص رسالة «وحشتنا» (لحد ٥٠٠ حرف)" : "ماقدرناش نحفظ إعدادات التذكير",
-          optRes?.code === "INVALID_MESSAGE"
-            ? "Write the “we miss you” message (up to 500 characters)"
-            : "Couldn't save the reminder settings",
-        );
-        void syncFromSupabase();
-        return false;
-      }
-    }
-    if (reminderHour !== undefined) {
-      const { data: hourRes, error: hourErr } = await sb.rpc("owner_set_reminder_hour", { p_hour: reminderHour });
-      if (hourErr || !hourRes?.ok) {
-        reportError("ماقدرناش نحفظ ميعاد التنبيهات", "Couldn't save the reminder time");
-        return false;
-      }
-    }
-    if (Object.keys(patch).length === 0) return true;
-    const { data, error } = await sb.rpc("owner_update_settings", {
-      p_name: patch.name ?? null,
-      p_name_ar: patch.nameAr ?? null,
-      p_address: patch.neighborhood ?? null,
-      p_address_ar: patch.neighborhoodAr ?? null,
-      p_stamps_required: patch.stampsRequired ?? null,
-      p_reward_title: patch.rewardTitle ?? null,
-      p_reward_title_ar: patch.rewardTitleAr ?? null,
-      p_reminders_enabled: patch.remindersEnabled ?? null,
-      p_inactivity_days: patch.inactivityDays ?? null,
-      p_reminder_message: patch.reminderMessage ?? null,
-      p_reminder_message_ar: patch.reminderMessageAr ?? null,
-    });
-    if (error || !data?.ok) {
-      reportError(
-        "ماقدرناش نحفظ التعديلات — اتأكد من النت أو من تفعيل الاشتراك",
-        "Couldn't save your changes — check your connection or subscription",
-      );
-      void syncFromSupabase();
-      return false;
-    }
-    return true;
-  }, [isOwnerAuthenticated, reportError, syncFromSupabase]);
-
-  // Save pending edits if the owner closes or backgrounds the app mid-typing
-  useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden") void flushBusinessSaves();
-    };
-    document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
-  }, [flushBusinessSaves]);
-
+  /** The shop as this phone shows it. Saving is lib/api/shop's saveShop. */
   const updateBusiness = (businessId: string, patch: Partial<Business>) => {
-    setBusinesses((prev) =>
-      prev.map((b) => (b.id === businessId ? { ...b, ...patch } : b)),
-    );
-    if (!getBrowserSupabase() || !isOwnerAuthenticated) return;
-    // One save ~0.8s after the last keystroke instead of one request per key
-    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
-    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null;
-      void flushBusinessSaves();
-    }, 800);
+    setBusinesses((prev) => prev.map((b) => (b.id === businessId ? { ...b, ...patch } : b)));
   };
 
   const isLiveCardId = (cardId: string) =>
@@ -1449,7 +1362,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         signOutOwner,
         actionError,
         clearActionError: () => setActionError(null),
-        flushBusinessSaves,
         applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) =>
           setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, ...patch } : c))),
         workspaceTotals,

@@ -75,7 +75,7 @@ export const CATEGORY_PRESETS: Record<BusinessCategory, CategoryPreset> = {
     stampsRequired: 5,
     inactivityDays: 14,
     rewardTitleEn: "Free Reward",
-    rewardTitleAr: "مكافأة مجانية",
+    rewardTitleAr: "هدية مجانية",
     reminderEn: "It's been a while since your last visit to {shop}. We'd love to see you again.",
     reminderAr: "عدى وقت من آخر زيارة ليك في {shop}. يسعدنا نشوفك تاني قريب.",
   },

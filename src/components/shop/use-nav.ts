@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, History, LayoutGrid, MoreHorizontal, QrCode, Sparkles, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Bell, CreditCard, History, LayoutGrid, MoreHorizontal, QrCode, Sparkles, Store, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 
@@ -28,13 +28,14 @@ export function useDashboardNav() {
   const home = item("/dashboard", t.dashboard.overview, ar ? "الرئيسية" : "Home", LayoutGrid, can("view_reports"));
   const customers = item("/dashboard/customers", ar ? "الزباين" : "Customers", ar ? "الزباين" : "Customers", Users, can("view_customers"));
   const stamp = item("/dashboard/stamp", t.screens.staff, ar ? "ختم" : "Stamp", Sparkles, can("stamp") || can("redeem") || can("add_customers"));
-  const card = item("/dashboard/program", ar ? "الكارت" : "Card", ar ? "الكارت" : "Card", QrCode, can("edit_settings"));
+  const card = item("/dashboard/program", ar ? "الكارت" : "Card", ar ? "الكارت" : "Card", CreditCard, can("edit_settings"));
   const rest = [
-    item("/dashboard/reminders", t.dashboard.reminders, "", Bell, features.reminders && (can("send_reminders") || can("edit_settings") || can("view_reports"))),
+    item("/dashboard/poster", ar ? "البوستر" : "Poster", "", QrCode, can("edit_settings")),
+    item("/dashboard/reminders", t.dashboard.reminders, "", Bell, features.reminders && (can("send_reminders") || can("edit_settings"))),
     item("/dashboard/menu", ar ? "المنيو والهدايا" : "Menu & gifts", "", UtensilsCrossed, menuOn && can("edit_settings")),
     item("/dashboard/team", ar ? "الفريق" : "Team", "", UserCog, isOwner && features.staff),
     item("/dashboard/activity", ar ? "سجل النشاط" : "Activity log", "", History, can("view_reports")),
-    item("/dashboard/account", ar ? "حسابي" : "My account", "", UserRound, isOwner),
+    item("/dashboard/account", isOwner ? (ar ? "حسابي" : "My account") : ar ? "بيانات المحل" : "Shop details", "", isOwner ? UserRound : Store, isOwner || can("edit_settings")),
   ].filter((n) => n.show);
   const more = item("/dashboard/more", ar ? "المزيد" : "More", ar ? "المزيد" : "More", MoreHorizontal, rest.length > 0);
 

@@ -819,7 +819,7 @@ export function LoginClient() {
             {
               view: "customer" as const,
               icon: CreditCard,
-              title: isRtl ? "انت عميل؟" : "Are you a customer?",
+              title: isRtl ? "انت زبون؟" : "Are you a customer?",
               text: isRtl ? "افتح كارتك" : "Open your card",
             },
           ].map(({ view, icon: Icon, title, text }) => (

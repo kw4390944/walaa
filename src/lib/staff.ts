@@ -42,12 +42,12 @@ export const STAFF_PERMISSIONS: StaffPermission[] = [
 export const PERMISSION_LABELS: Record<StaffPermission, { ar: string; en: string; hintAr: string; hintEn: string }> = {
   stamp: { ar: "يضيف أختام", en: "Add stamps", hintAr: "شاشة الختم، سكان الكارت، البحث بالرقم", hintEn: "Stamp screen, scan a card, search by phone" },
   redeem: { ar: "يسلّم الهدايا", en: "Hand out gifts", hintAr: "يصرف الهدية لما تكمل", hintEn: "Redeem a completed card" },
-  add_customers: { ar: "يسجّل عملاء جداد", en: "Add new customers", hintAr: "", hintEn: "" },
-  view_customers: { ar: "يشوف قايمة العملاء", en: "See the customer list", hintAr: "صفحة العملاء", hintEn: "The Customers page" },
+  add_customers: { ar: "يسجّل زباين جداد", en: "Add new customers", hintAr: "", hintEn: "" },
+  view_customers: { ar: "يشوف قايمة الزباين", en: "See the customer list", hintAr: "صفحة الزباين", hintEn: "The Customers page" },
   send_reminders: { ar: "يبعت تذكير واتساب", en: "Send WhatsApp reminders", hintAr: "قوايم «محتاجين تذكير» و«متأخرين»", hintEn: "The ‘to remind’ and ‘late’ lists" },
   view_reports: { ar: "يشوف الأرقام وسجل النشاط", en: "See numbers & activity log", hintAr: "الصفحة الرئيسية", hintEn: "The home page" },
   edit_settings: { ar: "يعدّل البرنامج والتنبيهات", en: "Edit program & alerts", hintAr: "عدد الأختام، الهدية، رسائل التذكير", hintEn: "Stamps, gift, reminder messages" },
-  delete_customers: { ar: "يمسح عملاء", en: "Delete customers", hintAr: "", hintEn: "" },
+  delete_customers: { ar: "يمسح زباين", en: "Delete customers", hintAr: "", hintEn: "" },
 };
 
 export const ALL_PERMISSIONS: Record<StaffPermission, boolean> = Object.fromEntries(

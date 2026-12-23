@@ -52,8 +52,8 @@ export function LateRegulars({ business }: { business: Business }) {
           </div>
           <p style={{ color: "var(--ink-muted)" }} className="mb-3 text-xs font-medium leading-relaxed">
             {isRtl
-              ? "عملاء منتظمين فاتهم ميعادهم المعتاد بأكتر من نص ساعة. بنعرف ميعاد كل عميل بعد ٣ زيارات منتظمة."
-              : "Regulars who missed their usual time by 30+ minutes. We learn a client's routine after 3 steady visits."}
+              ? "زباين منتظمين فاتهم ميعادهم المعتاد بأكتر من نص ساعة. بنعرف ميعاد كل زبون بعد ٣ زيارات منتظمة."
+              : "Regulars who missed their usual time by 30+ minutes. We learn a customer's routine after 3 steady visits."}
           </p>
 
           <div style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }} className="divide-y divide-[var(--border)] px-4">
@@ -61,10 +61,10 @@ export function LateRegulars({ business }: { business: Business }) {
               <p style={{ color: "var(--ink-muted)" }} className="py-10 text-center text-sm font-semibold">
                 {data && data.regulars > 0
                   ? isRtl
-                    ? `كل العملاء المنتظمين (${data.regulars}) جم في ميعادهم 👌`
+                    ? `كل الزباين المنتظمين (${data.regulars}) جم في ميعادهم 👌`
                     : `All ${data.regulars} regulars are on time 👌`
                   : isRtl
-                    ? "لسه مفيش عملاء ليهم ميعاد ثابت. هيظهروا هنا بعد كام زيارة."
+                    ? "لسه مفيش زباين ليهم ميعاد ثابت. هيظهروا هنا بعد كام زيارة."
                     : "No regulars with a set routine yet. They'll show up after a few visits."}
               </p>
             ) : (

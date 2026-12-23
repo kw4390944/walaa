@@ -35,6 +35,10 @@ export interface Business {
   openingHours?: string | null;
   openingHoursAr?: string | null;
   googleReviewUrl?: string | null;
+  /** The shop's own logo as a small picture (data:image/…), shown in place of the trade icon */
+  logoUrl?: string | null;
+  /** Weekday (0 = Sunday, Cairo) when a visit counts as two stamps */
+  doubleStampDay?: number | null;
   /** A customer whose friend joins gets a stamp too */
   referralEnabled?: boolean;
   remindersEnabled: boolean;

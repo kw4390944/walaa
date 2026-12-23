@@ -16,6 +16,14 @@ export function stampWord(n: number, locale: Locale): string {
   return n >= 3 && n <= 10 ? `${n} أختام` : `${n} ختم`;
 }
 
+/** Why the shop's settings weren't saved */
+export function saveError(code: string, locale: Locale): string {
+  const ar = locale === "ar";
+  if (code === "NETWORK") return ar ? "ماتحفظش. شوف النت وجرّب تاني." : "Not saved. Check your connection and try again.";
+  if (code === "INVALID_MESSAGE") return ar ? "الرسالة لازم تكون من حرف لـ 500 حرف" : "The message must be 1 to 500 characters";
+  return ar ? "ماتحفظش. جرّب تاني." : "Not saved. Try again.";
+}
+
 /** What went wrong at the counter, in words the person there can act on. */
 export function counterError(code: string, locale: Locale): string {
   const ar = locale === "ar";

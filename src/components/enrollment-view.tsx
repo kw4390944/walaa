@@ -12,7 +12,7 @@ import { normalizeEgyptPhone } from "@/lib/domain";
 import { isSupabaseConfigured } from "@/lib/supabase-live";
 import { cardPath, saveCardToken } from "@/lib/card-storage";
 import { askForCard, forgetFriendCode, joinShop, rememberAsk, rememberedAsk } from "@/lib/api/join";
-import { IndustryEmblem } from "./industry-icons";
+import { ShopMark } from "@/components/shop/shop-mark";
 import { GiftList, MenuList } from "./menu-list";
 import { RecoveryWait } from "./recovery-wait";
 import type { Business } from "@/lib/types";
@@ -185,7 +185,7 @@ export function EnrollmentView({
             }}
             className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl"
           >
-            <IndustryEmblem category={business.category} className="h-7 w-7" animate />
+            <ShopMark business={business} className="h-7 w-7" animate />
           </div>
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-bold text-[var(--ink)]">{shopName}</h1>

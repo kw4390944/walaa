@@ -36,11 +36,11 @@ export function InstalledEntry() {
             <CreditCard className="h-8 w-8" />
           </span>
           <h1 className="mt-5 text-2xl font-bold text-[var(--ink)]">
-            {ar ? "افتح بطاقتك من الرابط" : "Open your card from its link"}
+            {ar ? "افتح كارتك من الرابط" : "Open your card from its link"}
           </h1>
           <p style={{ color: "var(--ink-secondary)" }} className="mt-3 text-base font-medium leading-relaxed">
             {ar
-              ? "الأيقونة دي مش مربوطة ببطاقة. افتح رابط بطاقتك (اللي المحل بعتهولك على واتساب، أو امسح كود المحل) في المتصفح، وبعدين ضيفها للشاشة الرئيسية من صفحة البطاقة نفسها. وامسح الأيقونة دي."
+              ? "الأيقونة دي مش مربوطة بكارت. افتح رابط كارتك (اللي المحل بعتهولك على واتساب، أو امسح كود المحل) في المتصفح، وبعدين ضيفها للشاشة الرئيسية من صفحة الكارت نفسها. وامسح الأيقونة دي."
               : "This icon isn't linked to a card. Open your card link (the one the shop sent you on WhatsApp, or scan the shop's code) in your browser, then add it to your home screen from the card page itself. You can delete this icon."}
           </p>
           <Link

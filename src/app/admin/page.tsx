@@ -354,7 +354,7 @@ export default function AdminControlRoomPage() {
             { n: vitals.pending, label: isRtl ? "بانتظار التفعيل" : "Pending", accent: false },
             { n: vitals.expiring, label: isRtl ? "ينتهي قريباً" : "Expiring ≤7d", accent: false },
             { n: vitals.expired, label: isRtl ? "منتهي" : "Expired", accent: false },
-            { n: vitals.totalClients, label: isRtl ? "عملاء المنصة" : "Clients", accent: false },
+            { n: vitals.totalClients, label: isRtl ? "زباين المحلات" : "Customers", accent: false },
           ].map((v) => (
             <div key={v.label} className="bg-[#22103A] p-4">
               <p className={`tnum text-2xl font-extrabold leading-none ${v.accent ? "text-[#FFC629]" : "text-white"}`}>
@@ -488,7 +488,7 @@ export default function AdminControlRoomPage() {
                     <div className="mt-4 flex w-full items-center justify-between text-xs text-white/55">
                       <span>{entry.ownerName} · {entry.phoneWa || "—"}</span>
                       <span className="tnum font-bold text-white/80">
-                        {entry.clientCount} {isRtl ? "عميل" : "clients"}
+                        {entry.clientCount} {isRtl ? "زبون" : "customers"}
                       </span>
                     </div>
                   </button>

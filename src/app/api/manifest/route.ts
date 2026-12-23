@@ -24,7 +24,7 @@ export function GET(req: NextRequest) {
     id: `/card/${slug}`,
     name,
     short_name: shortName,
-    description: "بطاقة الولاء الخاصة بك",
+    description: "كارتك في المحل",
     start_url: startUrl,
     scope: "/",
     display: "standalone",

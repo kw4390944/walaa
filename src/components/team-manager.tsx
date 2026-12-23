@@ -9,7 +9,7 @@ import { formatDayTime } from "@/lib/time-format";
 import type { Locale, StaffPermission, StaffRole, TeamList, TeamMember } from "@/lib/types";
 
 const ROLE_LABEL: Record<StaffRole, { ar: string; en: string; hintAr: string; hintEn: string }> = {
-  cashier: { ar: "كاشير", en: "Cashier", hintAr: "يختم ويسلّم الهدايا ويسجّل عملاء", hintEn: "Stamps, gifts and new customers" },
+  cashier: { ar: "كاشير", en: "Cashier", hintAr: "يختم ويسلّم الهدايا ويسجّل زباين", hintEn: "Stamps, gifts and new customers" },
   manager: { ar: "مدير", en: "Manager", hintAr: "كل حاجة ما عدا إدارة الفريق", hintEn: "Everything except managing the team" },
 };
 

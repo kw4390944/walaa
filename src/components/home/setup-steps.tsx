@@ -27,7 +27,7 @@ export function SetupSteps() {
   const steps = setup
     ? [
         { key: "gift", done: setup.gift, href: "/dashboard/program", text: ar ? "اختار الهدية" : "Choose the gift" },
-        { key: "poster", done: setup.poster, href: "/dashboard/program#poster", text: ar ? "اطبع الكود" : "Print your code" },
+        { key: "poster", done: setup.poster, href: "/dashboard/poster", text: ar ? "اطبع الكود" : "Print your code" },
         ...(setup.staff === null ? [] : [{ key: "staff", done: setup.staff, href: "/dashboard/team", text: ar ? "ضيف موظف" : "Add a helper" }]),
         { key: "stamp", done: setup.stamp, href: "/dashboard/stamp", text: ar ? "اختم أول ختم" : "Give the first stamp" },
       ]

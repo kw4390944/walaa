@@ -11,8 +11,8 @@ import { cairoDay, formatDayLabel, formatDayTime, formatTime } from "@/lib/time-
 import type { ActivityEvent, ActivityMember, Locale } from "@/lib/types";
 
 const SOURCE_LABEL: Record<string, { ar: string; en: string }> = {
-  counter_qr: { ar: "الزبون عمل سكان لكود الكاونتر", en: "Client scanned the counter code" },
-  staff_scan: { ar: "الموظف عمل سكان لكارت الزبون", en: "Staff scanned the client's card" },
+  counter_qr: { ar: "الزبون عمل سكان لكود الكاونتر", en: "Customer scanned the counter code" },
+  staff_scan: { ar: "الموظف عمل سكان لكارت الزبون", en: "Staff scanned the customer's card" },
   phone: { ar: "بحث برقم الموبايل", en: "Looked up by phone number" },
   staff: { ar: "من لوحة المحل", en: "From the shop dashboard" },
   join_self: { ar: "أول ختم مع التسجيل", en: "First stamp on sign-up" },
@@ -38,7 +38,7 @@ const STATUS_LABEL: Record<string, { ar: string; en: string; tone: "ok" | "wait"
   sending: { ar: "في الطريق", en: "Sending", tone: "wait" },
   failed: { ar: "فشل", en: "Failed", tone: "bad" },
   expired: { ar: "اشتراك الإشعارات انتهى", en: "Subscription expired", tone: "bad" },
-  skipped: { ar: "الزبون قافل الإشعارات", en: "Client muted alerts", tone: "muted" },
+  skipped: { ar: "الزبون قافل الإشعارات", en: "Customer muted alerts", tone: "muted" },
 };
 
 function label(map: Record<string, { ar: string; en: string }>, key: string | null | undefined, locale: Locale) {
@@ -90,7 +90,7 @@ function headline(e: ActivityEvent, locale: Locale) {
       }
       return ar ? "استلم هديته" : "Redeemed a gift";
     case "join":
-      return ar ? "زبون جديد" : "New client";
+      return ar ? "زبون جديد" : "New customer";
     case "notification":
       if (e.channel === "whatsapp") {
         if (e.notificationKind === "miss_you") return ar ? "«وحشتنا» على واتساب" : "“We miss you” on WhatsApp";
@@ -184,11 +184,11 @@ function EventRow({ e, locale, onUndone }: { e: ActivityEvent; locale: Locale; o
           style={{ backgroundColor: "var(--bg-subtle)" }}
           className="mt-2 space-y-1.5 rounded-xl p-3 ms-12"
         >
-          <DetailRow k={ar ? "الزبون" : "Client"} v={<span dir="ltr" className="bidi-ltr">{e.customerName ? `${e.customerName} · ${e.phone}` : e.phone}</span>} />
+          <DetailRow k={ar ? "الزبون" : "Customer"} v={<span dir="ltr" className="bidi-ltr">{e.customerName ? `${e.customerName} · ${e.phone}` : e.phone}</span>} />
           {e.kind !== "notification" && (
             <DetailRow
               k={ar ? "مين عملها" : "Done by"}
-              v={staffLine ?? (e.source === "counter_qr" || e.source === "self" ? (ar ? "الزبون بنفسه" : "The client") : "—")}
+              v={staffLine ?? (e.source === "counter_qr" || e.source === "self" ? (ar ? "الزبون بنفسه" : "The customer") : "—")}
             />
           )}
           {e.kind === "notification" && e.channel === "whatsapp" && (
@@ -342,7 +342,7 @@ export function ActivityLog() {
           <p style={{ color: "var(--ink-muted)" }} className="text-xs font-medium">
             {ar
               ? "كل ختم وهدية وزبون جديد وإشعار، بالوقت ومين عمله. دوس على أي سطر للتفاصيل."
-              : "Every stamp, gift, new client and alert — with time and who did it. Tap a row for details."}
+              : "Every stamp, gift, new customer and alert — with time and who did it. Tap a row for details."}
           </p>
         </div>
       </div>

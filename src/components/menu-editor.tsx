@@ -141,7 +141,7 @@ export function MenuEditor() {
                 ? "كل خدمة ليها عدد أختام، والهدايا بتتحسب بالأختام"
                 : "Each service earns its own stamps; gifts are priced in stamps"
               : isRtl
-                ? "خدماتك وأسعارك اللي العملاء يشوفوها"
+                ? "خدماتك وأسعارك اللي الزباين يشوفوها"
                 : "The services and prices your customers see"}
           </p>
         </div>
@@ -342,7 +342,7 @@ export function MenuEditor() {
               </div>
               <p className="mb-3 text-sm text-[var(--ink-muted)]">
                 {isRtl
-                  ? "العميل يختار أي هدية رصيده يغطيها، وتتخصم من الرصيد."
+                  ? "الزبون يختار أي هدية رصيده يغطيها، وتتخصم من الرصيد."
                   : "The customer picks any gift their balance covers; its cost comes off the balance."}
               </p>
               <div className="space-y-2.5">
@@ -416,14 +416,14 @@ export function MenuEditor() {
         {/* Live preview of what customers see */}
         <div className="min-w-0 xl:col-span-5">
           <p className="mb-2 text-sm font-bold text-[var(--ink-secondary)]">
-            {isRtl ? "شكلها عند العميل" : "What customers see"}
+            {isRtl ? "شكلها عند الزبون" : "What customers see"}
           </p>
           <div style={{ backgroundColor: "var(--bg-subtle)", borderRadius: "var(--radius-tile)" }} className="p-5">
             {features.menu ? (
               <MenuList services={preview} locale={locale} showStamps={serviceMode} />
             ) : (
               <p className="text-sm text-[var(--ink-muted)]">
-                {isRtl ? "المنيو مقفول، العملاء مش هيشوفوه." : "The menu is switched off; customers won't see it."}
+                {isRtl ? "المنيو مقفول، الزباين مش هيشوفوه." : "The menu is switched off; customers won't see it."}
               </p>
             )}
           </div>

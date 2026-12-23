@@ -12,6 +12,7 @@ import { BrandMark, BrandWordmark, ThemeToggle } from "@/components/brand-mark";
 import { IndustryEmblem } from "@/components/industry-icons";
 import { RenewStrip } from "@/components/shop/subscription";
 import { WhatsAppAsk } from "@/components/shop/whatsapp-ask";
+import { GiftFirst } from "@/components/shop/gift-first";
 import { useDashboardNav } from "@/components/shop/use-nav";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -86,6 +87,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   const isOwner = viewer.kind === "owner";
+  // No customer can join before there is a gift, so it comes before everything but the owner's own pages
+  const giftFirst =
+    isLiveSupabase &&
+    isOwner &&
+    activeBusiness.stampMode !== "service" &&
+    !activeBusiness.rewardTitleAr.trim() &&
+    !["/dashboard/more", "/dashboard/account", "/dashboard/menu"].includes(pathname);
   // Nothing to switch between: a cashier who only stamps gets the room instead of the bar
   const onlyStamps = navItems.length === 1 && navItems[0].href === "/dashboard/stamp";
   // The pages listed under "More" light up its tab
@@ -175,7 +183,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden bg-[var(--bg-sheet)]">
+        <div className="flex min-w-0 flex-1 flex-col overflow-x-clip bg-[var(--bg-sheet)]">
           {/* Top bar */}
           <div className="no-print flex items-center justify-between gap-2 px-4 pt-4 sm:px-8 sm:pt-6 lg:border-b lg:border-[var(--border)] lg:px-10 lg:pb-4 lg:pt-4">
             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -258,7 +266,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 animate={{ opacity: 1, y: 0 }}
                 transition={springs.gentle}
               >
-                {allowedHere || !navItems.length ? children : null}
+                {!allowedHere && navItems.length ? null : giftFirst ? <GiftFirst /> : children}
               </motion.div>
             </div>
           </main>

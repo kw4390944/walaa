@@ -10,13 +10,13 @@ export const FEATURE_LABELS: Record<FeatureKey, { ar: string; en: string; hintAr
   menu: {
     ar: "المنيو",
     en: "Menu",
-    hintAr: "قائمة خدماتك وأسعارك تظهر للعملاء على صفحة المحل وكارتهم",
+    hintAr: "قائمة خدماتك وأسعارك تظهر للزباين على صفحة المحل وكارتهم",
     hintEn: "Your services and prices show on the shop page and the customer's card",
   },
   service_stamps: {
     ar: "أختام حسب الخدمة",
     en: "Stamps per service",
-    hintAr: "كل خدمة ليها عدد أختام، والعميل يختار هديته من قائمة هدايا بالأختام",
+    hintAr: "كل خدمة ليها عدد أختام، والزبون يختار هديته من قائمة هدايا بالأختام",
     hintEn: "Each service earns its own stamps; customers pick a gift priced in stamps",
   },
   staff: {
@@ -26,9 +26,9 @@ export const FEATURE_LABELS: Record<FeatureKey, { ar: string; en: string; hintAr
     hintEn: "Each staff member signs in with their own email and permissions",
   },
   reminders: {
-    ar: "التذكيرات",
+    ar: "التنبيهات",
     en: "Reminders",
-    hintAr: "تذكير العملاء اللي غابوا بإشعار أو واتساب",
+    hintAr: "تذكير الزباين اللي غابوا بإشعار أو واتساب",
     hintEn: "Remind customers who stopped coming, by notification or WhatsApp",
   },
 };
@@ -92,6 +92,11 @@ export function formatPrice(price: number | null, locale: "ar" | "en"): string |
 }
 
 /** The menu/gift fields the public shop payload carries (walaa_public_extras) */
+/** Only a picture the app made itself is ever shown as a logo */
+export function logoFrom(v: unknown): string | null {
+  return typeof v === "string" && /^data:image\/(webp|png|jpeg);base64,/.test(v) ? v : null;
+}
+
 export function parsePublicExtras(b: Record<string, unknown>): {
   stampMode: "visit" | "service";
   menu: ShopService[];
@@ -104,6 +109,8 @@ export function parsePublicExtras(b: Record<string, unknown>): {
   openingHoursAr: string | null;
   googleReviewUrl: string | null;
   referralEnabled: boolean;
+  logoUrl: string | null;
+  doubleStampDay: number | null;
 } {
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   // These become links on the customer's page: web addresses only
@@ -114,6 +121,8 @@ export function parsePublicExtras(b: Record<string, unknown>): {
     openingHours: text(b.openingHours),
     openingHoursAr: text(b.openingHoursAr),
     googleReviewUrl: link(b.googleReviewUrl),
+    logoUrl: logoFrom(b.logoUrl),
+    doubleStampDay: typeof b.doubleStampDay === "number" ? b.doubleStampDay : null,
     // A stopped shop takes no friends
     referralEnabled: b.referralEnabled === true && b.active !== false,
     oldSlugs: Array.isArray(b.oldSlugs) ? b.oldSlugs.map(String) : [],

@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   ...(isStaging ? { robots: { index: false, follow: false } } : {}),
   metadataBase: new URL(appUrl),
   title: "تاني — Tany",
-  description: "بطاقات ولاء رقمية وتنبيهات عودة تلقائية للمحلات والأنشطة المحلية.",
+  description: "كارت على موبايل زبونك باسم محلك. كل زيارة بختم، ولما يكمّل ليه هدية.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [

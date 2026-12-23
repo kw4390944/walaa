@@ -4,9 +4,11 @@ import React from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { IndustryEmblem, IndustryStampSeal } from "./industry-icons";
 import { BrandMark, StampShape } from "./brand-mark";
+import { ShopMark } from "./shop/shop-mark";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
+import { doubleDayText } from "@/lib/shop-form";
 import { affordableGifts, nextGift, stampsLeft, visitsLeft } from "@/lib/catalog";
 import type { Business, DesignDirection, Locale } from "@/lib/types";
 
@@ -109,7 +111,7 @@ export function LoyaltyCard({
             }}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
           >
-            {Logo ? <Logo className="h-7 w-7" /> : <IndustryEmblem category={business.category} className="h-6 w-6" animate />}
+            {Logo ? <Logo className="h-7 w-7" /> : <ShopMark business={business} className="h-6 w-6" animate />}
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-xl font-bold leading-snug tracking-tight text-white">
@@ -245,6 +247,11 @@ export function LoyaltyCard({
             className="mt-5 text-center text-2xl font-extrabold"
           >
             {remainingText}
+          </p>
+        )}
+        {typeof business.doubleStampDay === "number" && (
+          <p data-testid="double-day-line" className="mx-auto mt-3 w-fit rounded-full bg-[#ffc629] px-4 py-1.5 text-center text-sm font-bold text-[#2a1140]">
+            {doubleDayText(business.doubleStampDay, locale)}
           </p>
         )}
         {showCount && (

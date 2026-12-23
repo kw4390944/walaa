@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { ChevronLeft, CreditCard, Gift } from "lucide-react";
-import { IndustryEmblem } from "@/components/industry-icons";
+import { ShopMark } from "@/components/shop/shop-mark";
 import { getCard } from "@/lib/api/card";
 import { mapRemoteBusiness, mapRemoteCard } from "@/lib/card-map";
 import { stillStep } from "@/lib/card-moments";
@@ -139,7 +139,7 @@ function CardRow({ row, locale }: { row: Row; locale: Locale }) {
         style={ready ? { backgroundColor: "#2a1140", color: "#ffc629" } : { backgroundColor: "#ffc629", color: "#2a1140" }}
         className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl"
       >
-        {ready ? <Gift className="h-6 w-6" /> : <IndustryEmblem category={business?.category ?? "other"} className="h-6 w-6" />}
+        {ready ? <Gift className="h-6 w-6" /> : <ShopMark business={business ?? { category: "other" }} className="h-6 w-6" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-extrabold">

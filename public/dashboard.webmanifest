@@ -1,7 +1,7 @@
 {
   "name": "تاني — لوحة المحل",
   "short_name": "تاني للمحل",
-  "description": "لوحة تحكم المحل: الأختام والعملاء والتنبيهات.",
+  "description": "لوحة تحكم المحل: الأختام والزباين والتنبيهات.",
   "id": "/dashboard",
   "start_url": "/dashboard?source=pwa",
   "scope": "/",

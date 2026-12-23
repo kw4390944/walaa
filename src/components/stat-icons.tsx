@@ -5,7 +5,7 @@ interface StatIconProps {
 }
 
 /**
- * Bespoke crisp outline icon for Clients / العملاء.
+ * Bespoke crisp outline icon for Clients.
  * Designed to sit directly on the lavender tile with zero white box background.
  */
 export function ClientsOutlineIcon({ className = "h-9 w-9" }: StatIconProps) {
