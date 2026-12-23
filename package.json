@@ -11,13 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.6.1",
-    "@supabase/supabase-js": "^2.49.4",
+    "@supabase/supabase-js": "^2.121.0",
     "clsx": "^2.1.1",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.511.0",
     "motion": "^15.0.3",
-    "next": "^15.5.9",
+    "next": "^15.5.31",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -33,6 +32,10 @@
     "@types/web-push": "^3.6.4",
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.2"
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "postcss": "^8.5.23",
+    "sharp": "^0.35.6"
   }
 }
