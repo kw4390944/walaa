@@ -20,7 +20,7 @@ export async function mailNewErrors(): Promise<void> {
   if (error) return reportServerError(error, { area: "system", detail: "service_errors_to_mail" });
   const faults = (Array.isArray(data) ? data : []) as Fault[];
   if (!faults.length) return;
-  const title = faults.length === 1 ? "حصل خطأ في تاني" : `حصل ${faults.length} أخطاء في تاني`;
+  const title = faults.length === 1 ? "حصل عطل في تاني" : `حصل ${faults.length} أعطال في تاني`;
   const shown = faults.slice(0, 10);
   const where = (f: Fault) => [areaText(f.area, true), f.shopName, f.times > 1 ? `اتكرر ${f.times} مرة` : null].filter(Boolean).join(" · ");
   try {

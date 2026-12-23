@@ -40,7 +40,7 @@ export const COPY = {
       alertsEnabled: "التنبيهات شغّالة",
       alertsMuted: "مكتوم",
       iosTitle: "حُط الكارت على شاشة موبايلك",
-      iosStep1: "في Safari: اضغط زر المشاركة ← «إضافة إلى الشاشة الرئيسية». كارتك هيفتح على طول من الأيقونة.",
+      iosStep1: "في Safari: دوس زرار المشاركة ← «إضافة إلى الشاشة الرئيسية». كارتك هيفتح على طول من الأيقونة.",
     },
     staff: {
       pinHeading: "اكتب رمزك",
@@ -55,7 +55,7 @@ export const COPY = {
       redeemReward: "سلّم الهدية",
       stampAdded: "الختم اتسجّل ✓",
       rewardUnlockedToast: "هدية جديدة جاهزة!",
-      rewardRedeemedToast: "تم سلّم الهدية ✓",
+      rewardRedeemedToast: "الهدية اتسلّمت ✓",
       cooldownWarning: "لسه مختوم حالًا. تضيف كمان؟",
       overrideStamp: "تأكيد +١",
       recoveryQr: "رجّع كارت",

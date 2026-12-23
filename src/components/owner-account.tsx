@@ -32,7 +32,7 @@ export function OwnerAccount() {
       return;
     }
     if (!isLiveSupabase) {
-      setMessage({ tone: "ok", text: isRtl ? "تم التغيير (نسخة تجريبية)" : "Changed (demo)" });
+      setMessage({ tone: "ok", text: isRtl ? "اتغيّرت (تجربة)" : "Changed (demo)" });
       return;
     }
     const sb = getBrowserSupabase();
@@ -64,7 +64,7 @@ export function OwnerAccount() {
       setCurrent("");
       setNext("");
       setConfirm("");
-      setMessage({ tone: "ok", text: isRtl ? "تم تغيير كلمة المرور ✓" : "Password changed ✓" });
+      setMessage({ tone: "ok", text: isRtl ? "كلمة المرور اتغيّرت ✓" : "Password changed ✓" });
     } catch {
       setMessage({ tone: "error", text: isRtl ? "مشكلة في الاتصال، جرّب تاني" : "Connection problem, try again" });
     } finally {
@@ -161,7 +161,7 @@ export function OwnerAccount() {
               <span>
                 {isIos
                   ? isRtl
-                    ? "في Safari: اضغط زر المشاركة ⬆︎ ثم «إضافة إلى الشاشة الرئيسية». أول مرة تفتح الأيقونة هتسجل دخول مرة واحدة بس."
+                    ? "في Safari: دوس زرار المشاركة ⬆︎ ثم «إضافة إلى الشاشة الرئيسية». أول مرة تفتح الأيقونة هتسجل دخول مرة واحدة بس."
                     : "In Safari: tap Share ⬆︎ then “Add to Home Screen”. The first time you open the icon, sign in once."
                   : isRtl
                     ? "من قائمة المتصفح ⋮ اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»."

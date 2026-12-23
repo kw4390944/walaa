@@ -771,7 +771,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       isActive: true,
       stampsIssuedCount: 0,
       lastActiveLabel: "Just now",
-      lastActiveLabelAr: "الآن",
+      lastActiveLabelAr: "دلوقتي",
     };
 
     setBusinesses((prev) => [newBusiness, ...prev]);
