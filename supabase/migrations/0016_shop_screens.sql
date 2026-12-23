@@ -76,7 +76,8 @@ BEGIN
     address = COALESCE(left(btrim(p_address), 160), address),
     address_ar = COALESCE(left(btrim(p_address_ar), 160), address_ar),
     reminders_enabled = COALESCE(p_reminders_enabled, reminders_enabled),
-    inactivity_days = COALESCE(LEAST(180, GREATEST(2, p_inactivity_days)), inactivity_days),
+    -- GREATEST skips NULL: without the check, anything saved alone would also save a 2 here
+    inactivity_days = CASE WHEN p_inactivity_days IS NULL THEN inactivity_days ELSE LEAST(180, GREATEST(2, p_inactivity_days)) END,
     reminder_message = COALESCE(NULLIF(left(btrim(p_reminder_message), 500), ''), reminder_message),
     reminder_message_ar = COALESCE(NULLIF(left(btrim(p_reminder_message_ar), 500), ''), reminder_message_ar),
     phone = CASE WHEN p_phone IS NULL THEN phone ELSE NULLIF(v_phone, '') END,
@@ -91,12 +92,12 @@ BEGIN
   WHERE id = v_biz_id;
 
   IF p_stamps_required IS NOT NULL OR p_reward_title IS NOT NULL OR p_reward_title_ar IS NOT NULL THEN
-    v_new := LEAST(12, GREATEST(2, p_stamps_required));
+    v_new := CASE WHEN p_stamps_required IS NOT NULL THEN LEAST(12, GREATEST(2, p_stamps_required)) END;
     -- A card that already started finishes with the number it started with
     UPDATE public.loyalty_cards lc SET stamps_required = lp.stamps_required
     FROM public.loyalty_programs lp
     WHERE lp.id = lc.program_id AND lc.business_id = v_biz_id AND lp.is_active
-      AND lc.current_stamps > 0 AND lc.stamps_required IS NULL AND v_new IS DISTINCT FROM lp.stamps_required;
+      AND lc.current_stamps > 0 AND lc.stamps_required IS NULL AND v_new <> lp.stamps_required;
     UPDATE public.loyalty_programs
     SET
       stamps_required = COALESCE(v_new, stamps_required),
