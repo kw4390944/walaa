@@ -745,6 +745,10 @@ BEGIN
 
   UPDATE public.owner_profiles SET access_expires_at = v_end, suspended_at = v_susp, suspended_seconds = v_secs, updated_at = NOW() WHERE id = o.id;
   UPDATE public.access_grants SET undone_at = NOW() WHERE id = g.id;
+  -- Taking back the only renewal makes it a shop that has not started yet
+  UPDATE public.crm_contacts SET stage = 'new', updated_at = NOW()
+  WHERE owner_id = o.id AND stage = 'subscribed' AND v_end IS NULL AND v_susp IS NULL
+    AND NOT EXISTS (SELECT 1 FROM public.access_grants x WHERE x.owner_id = o.id AND x.undone_at IS NULL);
   PERFORM public.walaa_admin_log('undo_renew', o.id, jsonb_build_object('paymentId', g.id, 'days', g.duration_days, 'amount', g.amount_egp, 'expiresAt', v_end));
   RETURN jsonb_build_object('ok', true, 'expiresAt', v_end);
 END;
@@ -1120,6 +1124,18 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'features', public.walaa_plan_features(o.business_id));
 END;
 $$;
+
+-- One offer for everybody. Shops on another plan move to it and keep exactly what they
+-- have today: whatever differs becomes their own switch.
+UPDATE public.owner_profiles op
+SET feature_overrides = COALESCE((
+      SELECT jsonb_object_agg(k, COALESCE((old.features->>k)::BOOLEAN, FALSE))
+      FROM jsonb_object_keys(public.walaa_feature_defaults()) k
+      WHERE COALESCE((old.features->>k)::BOOLEAN, FALSE) <> COALESCE((pro.features->>k)::BOOLEAN, FALSE)
+    ), '{}'::jsonb) || op.feature_overrides,
+    plan_id = 'pro'
+FROM public.plans old, public.plans pro
+WHERE old.id = op.plan_id AND pro.id = 'pro' AND op.plan_id <> 'pro' AND op.role = 'owner';
 
 CREATE OR REPLACE FUNCTION public.admin_set_owner_plan(p_owner_id UUID, p_plan_id TEXT)
 RETURNS JSONB
