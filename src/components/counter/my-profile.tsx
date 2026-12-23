@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, KeyRound, Volume2, VolumeX } from "lucide-react";
 import { changeMyPassword } from "@/lib/api/staff";
 import { passwordProblem, passwordProblemText } from "@/lib/password";
 import type { Locale, Viewer } from "@/lib/types";
+import { feedback, feedbackOn, setFeedbackOn } from "./feedback";
 
-/** Staff: who I am, and my own password. */
+/** Staff: who I am, the sound of this phone, and my own password. */
 export function MyProfile({ viewer, shopName, locale }: { viewer: Viewer; shopName: string; locale: Locale }) {
   const ar = locale === "ar";
+  const [sound, setSound] = useState(feedbackOn);
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [show, setShow] = useState(false);
@@ -70,6 +72,29 @@ export function MyProfile({ viewer, shopName, locale }: { viewer: Viewer; shopNa
           {viewer.staffRole === "manager" ? (ar ? "مدير" : "Manager") : ar ? "كاشير" : "Cashier"} · {shopName}
         </p>
       </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={sound}
+        data-testid="sound-switch"
+        onClick={() => {
+          setFeedbackOn(!sound);
+          setSound(!sound);
+          if (!sound) feedback("ok");
+        }}
+        className="mb-3 flex min-h-[56px] w-full cursor-pointer items-center gap-3 rounded-2xl bg-[var(--bg-subtle)] px-4 text-start text-base font-bold text-[var(--ink)]"
+      >
+        {sound ? <Volume2 className="h-5 w-5 shrink-0" /> : <VolumeX className="h-5 w-5 shrink-0" />}
+        <span className="min-w-0 flex-1">{ar ? "صوت واهتزاز" : "Sound and vibration"}</span>
+        <span
+          aria-hidden
+          style={{ backgroundColor: sound ? "var(--positive)" : "var(--border-strong)" }}
+          className="flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors"
+        >
+          <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${sound ? "ltr:translate-x-5 rtl:-translate-x-5" : ""}`} />
+        </span>
+      </button>
 
       {done && (
         <p role="status" style={{ backgroundColor: "var(--positive-soft)", color: "var(--positive)" }} className="mb-3 flex items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-[15px] font-bold">

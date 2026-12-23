@@ -105,6 +105,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   ].filter((n) => n.show);
   // The phone's bottom bar has room for six; the menu editor is reached from the Card page there
   const phoneItems = navItems.filter((n) => n.phone !== false);
+  // Nothing to switch between: a cashier who only stamps gets the room instead of the bar
+  const onlyStamps = navItems.length === 1 && navItems[0].href === "/dashboard/stamp";
   const allowedHere = navItems.some((n) => n.href === pathname);
 
   const signOut = () => {
@@ -115,10 +117,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div
-      style={{ paddingTop: "var(--safe-top)", ["--tabbar-space" as string]: "calc(6rem + var(--safe-bottom))" }}
+      style={{ paddingTop: "var(--safe-top)", ["--tabbar-space" as string]: onlyStamps ? "var(--safe-bottom)" : "calc(6rem + var(--safe-bottom))" }}
       className="min-h-dvh bg-[var(--bg-sheet)] pb-[var(--tabbar-space)] lg:pb-0"
     >
-      <div className="flex min-h-dvh flex-col lg:flex-row">
+      <div
+        style={onlyStamps ? { minHeight: "calc(100dvh - var(--safe-top) - var(--tabbar-space))" } : undefined}
+        className={`flex flex-col lg:flex-row ${onlyStamps ? "" : "min-h-dvh"}`}
+      >
         {/* Desktop / large tablet: full-height sidebar with labelled links */}
         <aside
           data-testid="dashboard-sidebar"
@@ -278,53 +283,55 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {/* Full-Width Native-Style Mobile Bottom Tab Bar (5 Spacious Tabs, Impossible to Miss) */}
-      <nav
-        aria-label="Mobile bottom navigation"
-        style={{
-          backgroundColor: "var(--tabbar-bg)",
-          borderColor: "var(--tabbar-border)",
-          boxShadow: "var(--tabbar-shadow)",
-          paddingBottom: "max(0.5rem, var(--safe-bottom))",
-        }}
-        className="no-print fixed inset-x-0 bottom-0 z-40 border-t px-2 pt-2 backdrop-blur-xl lg:hidden"
-      >
-        <div
-          className="mx-auto grid max-w-lg items-center gap-1"
-          style={{ gridTemplateColumns: `repeat(${phoneItems.length}, minmax(0, 1fr))` }}
+      {!onlyStamps && (
+        <nav
+          aria-label="Mobile bottom navigation"
+          style={{
+            backgroundColor: "var(--tabbar-bg)",
+            borderColor: "var(--tabbar-border)",
+            boxShadow: "var(--tabbar-shadow)",
+            paddingBottom: "max(0.5rem, var(--safe-bottom))",
+          }}
+          className="no-print fixed inset-x-0 bottom-0 z-40 border-t px-2 pt-2 backdrop-blur-xl lg:hidden"
         >
-          {phoneItems.map((item) => {
-            const active = pathname === item.href;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className="relative flex h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-colors"
-                style={{
-                  color: active ? "var(--tabbar-active-ink)" : "var(--tabbar-ink)",
-                }}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="mobile-bottom-morph-pill"
-                    transition={springs.pill}
-                    style={{ backgroundColor: "var(--tabbar-active-bg)" }}
-                    className="absolute inset-0 rounded-2xl"
+          <div
+            className="mx-auto grid max-w-lg items-center gap-1"
+            style={{ gridTemplateColumns: `repeat(${phoneItems.length}, minmax(0, 1fr))` }}
+          >
+            {phoneItems.map((item) => {
+              const active = pathname === item.href;
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className="relative flex h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-colors"
+                  style={{
+                    color: active ? "var(--tabbar-active-ink)" : "var(--tabbar-ink)",
+                  }}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="mobile-bottom-morph-pill"
+                      transition={springs.pill}
+                      style={{ backgroundColor: "var(--tabbar-active-bg)" }}
+                      className="absolute inset-0 rounded-2xl"
+                    />
+                  )}
+                  <Icon
+                    className="relative z-10 h-[21px] w-[21px] shrink-0"
+                    strokeWidth={active ? 2.3 : 1.9}
                   />
-                )}
-                <Icon
-                  className="relative z-10 h-[21px] w-[21px] shrink-0"
-                  strokeWidth={active ? 2.3 : 1.9}
-                />
-                <span className="relative z-10 max-w-full truncate text-[11px] font-bold leading-none sm:text-xs">
-                  {locale === "ar" ? item.shortAr : item.shortEn}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+                  <span className="relative z-10 max-w-full truncate text-[11px] font-bold leading-none sm:text-xs">
+                    {locale === "ar" ? item.shortAr : item.shortEn}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

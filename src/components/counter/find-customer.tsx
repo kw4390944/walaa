@@ -97,7 +97,13 @@ export function FindCustomer({
           </div>
         ) : !enough ? (
           <p data-testid="find-hint" className="py-12 text-center text-base font-semibold text-[var(--ink-muted)]">
-            {ar ? "اكتب رقم الزبون" : "Type the customer's number"}
+            {letters
+              ? ar
+                ? "اكتب حرفين من الاسم"
+                : "Type 2 letters of the name"
+              : ar
+                ? "اكتب رقم الزبون أو امسح كارته"
+                : "Type the number or scan the card"}
           </p>
         ) : found === null ? (
           <div className="flex justify-center py-12">
@@ -105,7 +111,13 @@ export function FindCustomer({
           </div>
         ) : found.length === 0 ? (
           <p data-testid="find-none" className="py-12 text-center text-base font-semibold text-[var(--ink-muted)]">
-            {ar ? "مفيش زبون كده" : "No customer like that"}
+            {isNumber
+              ? ar
+                ? "الرقم ده مش متسجل"
+                : "This number isn't registered"
+              : ar
+                ? "مالقيناش الاسم. جرّب بالرقم"
+                : "Name not found. Try the number"}
           </p>
         ) : (
           <ul className={`space-y-2 ${state === "busy" ? "opacity-60" : ""}`}>

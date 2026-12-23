@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Maximize2, X } from "lucide-react";
 import { liveCodeStatus, newLiveCode } from "@/lib/api/staff";
 import { counterError, stampWord } from "@/lib/counter-text";
 import type { Business, Locale } from "@/lib/types";
@@ -10,11 +12,13 @@ import { ServicePicker, picksStamps, picksToList, type PickMap } from "../servic
 const LIFE_SECONDS = 45;
 const ASK_EVERY_MS = 5000;
 const REST_AFTER_MS = 3 * 60_000;
+/** Full screen is for leaving the phone on the counter, so it waits longer */
+const REST_AFTER_FULL_MS = 15 * 60_000;
 
 /**
  * The code customers scan themselves. Each one works once and is replaced every 45 seconds.
  * It asks the server every 5 seconds who used it, only while the screen is on and in use:
- * after 3 quiet minutes the code dims until someone taps it.
+ * after 3 quiet minutes (15 in full screen) the code dims until someone taps it.
  */
 export function ShopCode({
   business,
@@ -38,6 +42,7 @@ export function ShopCode({
   const [left, setLeft] = useState(LIFE_SECONDS);
   const [resting, setResting] = useState(false);
   const [visible, setVisible] = useState(true);
+  const [big, setBig] = useState(false);
 
   const codeRef = useRef(code);
   codeRef.current = code;
@@ -49,6 +54,31 @@ export function ShopCode({
   onClaimRef.current = onClaim;
 
   const active = visible && !resting && ready;
+  const restAfter = big ? REST_AFTER_FULL_MS : REST_AFTER_MS;
+
+  // Services were used up or changed: back to picking
+  useEffect(() => {
+    if (!ready) setBig(false);
+  }, [ready]);
+
+  // Full screen keeps the phone awake. The lock is lost when the page is hidden, so it is asked for again.
+  const awake = big && active;
+  useEffect(() => {
+    if (!awake || !("wakeLock" in navigator)) return;
+    let stopped = false;
+    let lock: WakeLockSentinel | null = null;
+    navigator.wakeLock
+      .request("screen")
+      .then((l) => {
+        if (stopped) void l.release().catch(() => {});
+        else lock = l;
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+      void lock?.release().catch(() => {});
+    };
+  }, [awake]);
 
   const mint = useCallback(async () => {
     const res = await newLiveCode(service ? JSON.parse(picksKey) : undefined);
@@ -90,7 +120,7 @@ export function ShopCode({
     if (!active || error) return;
     let minting = false;
     const tick = () => {
-      if (Date.now() - lastTouchRef.current > REST_AFTER_MS) {
+      if (Date.now() - lastTouchRef.current > restAfter) {
         setResting(true);
         return;
       }
@@ -109,7 +139,7 @@ export function ShopCode({
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [active, error, mint]);
+  }, [active, error, mint, restAfter]);
 
   // Who used it?
   const token = code?.token ?? null;
@@ -155,6 +185,35 @@ export function ShopCode({
     setResting(false);
   };
 
+  const face = !ready ? (
+    <p className="px-4 text-base font-bold leading-relaxed text-[#533d68]">{ar ? "اختار، والكود يظهر هنا" : "Pick, and the code appears here"}</p>
+  ) : error ? (
+    <div role="alert" className="flex flex-col items-center gap-3">
+      <p className="text-base font-bold leading-relaxed text-[#b91c1c]">
+        {error === "NETWORK" ? (ar ? "النت مش واصل" : "No connection") : counterError(error, locale)}
+      </p>
+      <button type="button" onClick={() => setError(null)} className="h-11 cursor-pointer rounded-full bg-[#2a1140] px-6 text-[15px] font-bold text-white">
+        {ar ? "جرّب تاني" : "Try again"}
+      </button>
+    </div>
+  ) : token ? (
+    <QrCodeSvg
+      value={`${origin}/card/${business.slug}?claim=${token}`}
+      size={264}
+      className={big ? "!h-full !w-full [&_svg]:h-full [&_svg]:w-full" : undefined}
+      label={ar ? "كود الختم" : "Stamp code"}
+    />
+  ) : (
+    <span className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#d8cce5] border-t-[#2a1140]" />
+  );
+  const resume = resting && (
+    <button type="button" onClick={wake} data-testid="code-resume" className="absolute inset-0 flex cursor-pointer items-center justify-center">
+      <span style={{ backgroundColor: "#2a1140", color: "#fff" }} className="flex h-14 items-center rounded-full px-7 text-lg font-extrabold shadow-lg">
+        {ar ? "دوس تكمّل" : "Tap to resume"}
+      </span>
+    </button>
+  );
+
   return (
     <div className="text-center" data-testid="shop-code" data-resting={resting}>
       {service && (
@@ -164,35 +223,11 @@ export function ShopCode({
         </div>
       )}
 
-      {/* The big code; "enlarge" (item 81) goes next to it */}
       <div className="relative mx-auto w-full max-w-[300px]">
         <div className={`flex aspect-square w-full items-center justify-center rounded-[28px] bg-white p-4 ring-1 ring-black/10 transition-opacity ${resting ? "opacity-15" : ""}`}>
-          {!ready ? (
-            <p className="px-4 text-base font-bold leading-relaxed text-[#533d68]">{ar ? "اختار، والكود يظهر هنا" : "Pick, and the code appears here"}</p>
-          ) : error ? (
-            <div role="alert" className="flex flex-col items-center gap-3">
-              <p className="text-base font-bold leading-relaxed text-[#b91c1c]">
-                {error === "NETWORK" ? (ar ? "النت مش واصل" : "No connection") : counterError(error, locale)}
-              </p>
-              <button type="button" onClick={() => setError(null)} className="h-11 cursor-pointer rounded-full bg-[#2a1140] px-6 text-[15px] font-bold text-white">
-                {ar ? "جرّب تاني" : "Try again"}
-              </button>
-            </div>
-          ) : token ? (
-            <QrCodeSvg
-              value={`${origin}/card/${business.slug}?claim=${token}`}
-              size={264}
-              label={ar ? "كود الختم" : "Stamp code"}
-            />
-          ) : (
-            <span className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#d8cce5] border-t-[#2a1140]" />
-          )}
+          {big ? null : face}
         </div>
-        {resting && (
-          <button type="button" onClick={wake} data-testid="code-resume" className="absolute inset-0 flex cursor-pointer items-center justify-center">
-            <span className="btn-primary h-14 px-7 text-lg shadow-lg">{ar ? "دوس تكمّل" : "Tap to resume"}</span>
-          </button>
-        )}
+        {!big && resume}
       </div>
 
       {ready && !error && !resting && (
@@ -212,8 +247,73 @@ export function ShopCode({
                 ? "الزبون يصوّره بموبايله ويتختم"
                 : "The customer scans it and gets a stamp"}
           </p>
+          <button type="button" onClick={() => setBig(true)} data-testid="code-enlarge" className="btn-secondary mt-4 min-h-[52px] w-full text-base">
+            <Maximize2 className="h-5 w-5" />
+            {ar ? "كبّر" : "Enlarge"}
+          </button>
         </div>
       )}
+
+      {big && (
+        <FullScreen onClose={() => setBig(false)} label={ar ? "كود المحل" : "Shop code"} closeLabel={ar ? "إقفال" : "Close"}>
+          <div className={`flex h-full w-full items-center justify-center transition-opacity ${resting ? "opacity-15" : ""}`}>{face}</div>
+          {resume}
+        </FullScreen>
+      )}
     </div>
+  );
+}
+
+/** Only the code, on white whatever the theme, as large as the phone allows. */
+function FullScreen({ onClose, label, closeLabel, children }: { onClose: () => void; label: string; closeLabel: string; children: React.ReactNode }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    buttonRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      before?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      data-counter-sheet
+      data-testid="code-full"
+      style={{ backgroundColor: "#fff", color: "#2a1140", paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }}
+      className="fixed inset-0 z-[60] flex flex-col"
+    >
+      <div className="flex shrink-0 justify-end p-3">
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={onClose}
+          aria-label={closeLabel}
+          data-testid="code-full-close"
+          className="flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#f1ecf6]"
+        >
+          <X className="h-7 w-7" />
+        </button>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center pb-20">
+        <div
+          style={{ width: "min(100vw - 2rem, 100dvh - 11rem - var(--safe-top) - var(--safe-bottom))" }}
+          className="relative aspect-square"
+        >
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

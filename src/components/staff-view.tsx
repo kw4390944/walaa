@@ -26,7 +26,7 @@ import {
 } from "@/lib/api/staff";
 import type { Business, ServicePick } from "@/lib/types";
 import { CustomerPanel, personName, readyGifts, type ReadyGift } from "./counter/customer-panel";
-import { feedback } from "./counter/feedback";
+import { feedback, listenForFirstTap } from "./counter/feedback";
 import { FindCustomer } from "./counter/find-customer";
 import { MyDayList } from "./counter/my-day";
 import { MyProfile } from "./counter/my-profile";
@@ -146,6 +146,8 @@ export function StaffView({ business: businessProp }: { business?: Business; emb
   // ------------------------------------------------------------------ stamping
   const gate = useRef(new ScanGate());
   const busyRef = useRef(false);
+  useEffect(listenForFirstTap, []);
+
   /** Scans whose answer never came: the next try must not count twice */
   const openIds = useRef(new Map<string, string>());
 
@@ -269,6 +271,7 @@ export function StaffView({ business: businessProp }: { business?: Business; emb
       if (!gate.current.take(key)) return;
       if (!code) {
         gate.current.settle(key, "failed");
+        feedback("bad");
         say("bad", counterError("INVALID_CODE", locale));
         return;
       }
