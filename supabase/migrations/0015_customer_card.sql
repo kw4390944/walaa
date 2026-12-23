@@ -94,7 +94,7 @@ DECLARE
 BEGIN
   INSERT INTO public.erased_visit_counts AS e (business_id, day, visits, gifts)
   SELECT st.business_id, (st.created_at AT TIME ZONE 'Africa/Cairo')::DATE,
-         COUNT(*) FILTER (WHERE st.type = 'stamp_add'), COUNT(*) FILTER (WHERE st.type = 'reward_redeem')
+         COUNT(*) FILTER (WHERE public.walaa_is_visit(st.type, st.source, st.reversed_at)), COUNT(*) FILTER (WHERE st.type = 'reward_redeem')
   FROM public.stamp_transactions st
   WHERE st.membership_id = p_membership_id AND st.reversed_at IS NULL AND st.type IN ('stamp_add', 'reward_redeem')
   GROUP BY 1, 2
@@ -311,7 +311,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp'
 AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
            'id', h.id, 'at', h.created_at,
-           'kind', CASE WHEN h.type = 'stamp_add' THEN 'visit' ELSE 'gift' END,
+           'kind', CASE WHEN h.type <> 'stamp_add' THEN 'gift' WHEN h.source = 'referral' THEN 'friend'
+                        WHEN h.source = 'welcome' THEN 'welcome' ELSE 'visit' END,
            'stamps', h.delta,
            'title', COALESCE(h.details->'gift'->>'title', cr.title),
            'titleAr', COALESCE(h.details->'gift'->>'title', cr.title_ar)) ORDER BY h.created_at DESC, h.id), '[]'::jsonb)
@@ -890,6 +891,11 @@ BEGIN
                      ELSE 'فاضلك ' || v_left || CASE WHEN v_left <= 10 THEN ' زيارات' ELSE ' زيارة' END END || ' على هديتك.';
       v_body_en := 'Stamp added. ' || CASE v_left WHEN 1 THEN '1 visit' ELSE v_left || ' visits' END || ' left to your gift.';
     END IF;
+  END IF;
+
+  IF NEW.source = 'referral' THEN
+    v_body_ar := 'صاحبك أخد أول ختم، فإنت كمان ليك ختم. ' || v_body_ar;
+    v_body_en := 'Your friend got their first stamp, so you get one too. ' || v_body_en;
   END IF;
 
   INSERT INTO public.notification_logs (business_id, membership_id, customer_id, channel, kind, status, title, body, title_en, body_en, url)

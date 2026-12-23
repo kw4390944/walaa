@@ -6,7 +6,7 @@ import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
 import { parsePublicExtras } from "@/lib/catalog";
 import { applyCardManifest, cardPath, getSavedCardToken, saveCardToken } from "@/lib/card-storage";
-import { holdCode } from "@/lib/api/join";
+import { forgetFriendCode, friendCode, getReferrer, holdCode } from "@/lib/api/join";
 import { EnrollmentView } from "@/components/enrollment-view";
 import type { Business, BusinessCategory } from "@/lib/types";
 
@@ -21,6 +21,8 @@ export default function JoinBusinessPage({
 
   const [remoteBusiness, setRemoteBusiness] = useState<Business | null>(null);
   const [claimToken, setClaimToken] = useState<string | null>(null);
+  /** A friend sent them: the code goes with the sign-up, the name greets them */
+  const [friend, setFriend] = useState<{ code: string; name: string | null } | null>(null);
   const [loading, setLoading] = useState<boolean>(() => !localMatch && isSupabaseConfigured());
   const [missing, setMissing] = useState(false);
 
@@ -32,6 +34,7 @@ export default function JoinBusinessPage({
     // Already a member on this phone: go to the card (and claim the stamp there)
     const saved = isSupabaseConfigured() ? getSavedCardToken(slug) : null;
     if (saved) {
+      forgetFriendCode(slug);
       setRedirecting(true);
       router.replace(
         claim ? `${cardPath(slug, saved)}&claim=${encodeURIComponent(claim)}` : cardPath(slug, saved),
@@ -41,6 +44,13 @@ export default function JoinBusinessPage({
     if (claim) {
       setClaimToken(claim);
       void holdCode(slug, claim);
+    }
+    const code = isSupabaseConfigured() ? friendCode(slug, new URLSearchParams(window.location.search).get("ref")) : null;
+    if (code) {
+      setFriend({ code, name: null });
+      void getReferrer(slug, code).then((res) => {
+        if (res.ok && res.data) setFriend({ code, name: res.data });
+      });
     }
   }, [slug, router]);
 
@@ -131,7 +141,7 @@ export default function JoinBusinessPage({
 
   return (
     <main>
-      <EnrollmentView business={business} claimToken={claimToken} />
+      <EnrollmentView business={business} claimToken={claimToken} friend={friend} />
     </main>
   );
 }

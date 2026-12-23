@@ -8,11 +8,15 @@ import { affordableGifts } from "@/lib/catalog";
 import { useAppState } from "@/lib/design-context";
 import type { Business, LoyaltyCardRecord } from "@/lib/types";
 import { AddToHome } from "./card/add-to-home";
+import { AlertsAsk } from "./card/alerts-ask";
+import { CardHistory } from "./card/card-history";
 import { GiftBurst, GiftFace } from "./card/gift-face";
 import { GiftThanks } from "./card/gift-thanks";
 import { MyData } from "./card/my-data";
+import { ShareCard } from "./card/share-card";
 import { ShopInfo } from "./card/shop-info";
 import { ShowCode } from "./card/show-code";
+import { useAlerts } from "./card/use-alerts";
 import { useCardSteps } from "./card/use-card-steps";
 import { LoyaltyCard } from "./loyalty-card";
 import { GiftList, MenuList } from "./menu-list";
@@ -41,14 +45,17 @@ export function CustomerCardView({
   card,
   bannerMessage = null,
   bannerTone = "success",
+  onChanged,
 }: {
   slug: string;
   business: Business;
   card: LoyaltyCardRecord | null;
   bannerMessage?: string | null;
   bannerTone?: "success" | "warning";
+  /** The customer changed something themselves: load the card again */
+  onChanged?: () => Promise<void>;
 }) {
-  const { locale, features } = useAppState();
+  const { features } = useAppState();
 
   return (
     <div style={{ paddingBottom: card ? "calc(var(--safe-bottom) + 7rem)" : "1.5rem" }}
@@ -67,13 +74,12 @@ export function CustomerCardView({
         </div>
       )}
       {card ? (
-        <LiveCard slug={slug} business={business} card={card} quiet={Boolean(bannerMessage)} />
+        <LiveCard slug={slug} business={business} card={card} quiet={Boolean(bannerMessage)} onChanged={onChanged} />
       ) : (
         <OwnerPreview business={business} />
       )}
       {/* The owner's own copy ignores the menu switch; what customers get is already filtered */}
       {!card && features.menu && (business.menu ?? []).some((m) => m.showInMenu) && <ShopMenu business={business} />}
-      {card && <MyData slug={slug} card={card} locale={locale} />}
     </div>
   );
 }
@@ -83,17 +89,20 @@ function LiveCard({
   business,
   card,
   quiet,
+  onChanged,
 }: {
   slug: string;
   business: Business;
   card: LoyaltyCardRecord;
   /** A message above already says what to do */
   quiet: boolean;
+  onChanged?: () => Promise<void>;
 }) {
   const { locale, direction } = useAppState();
   const ar = locale === "ar";
   const reduced = useReducedMotion();
   const step = useCardSteps(card, business);
+  const alerts = useAlerts(card, locale);
   const [showing, setShowing] = useState(false);
   const gifts = useMemo(() => giftNames(business, card, ar), [business, card, ar]);
   const serviceMode = business.stampMode === "service";
@@ -150,6 +159,8 @@ function LiveCard({
         </p>
       )}
 
+      <AlertsAsk alerts={alerts} locale={locale} />
+
       {/* Stamps per service: every gift and how close this customer is */}
       {serviceMode && (business.gifts?.length ?? 0) > 0 && (
         <section data-testid="card-gifts" style={PANEL} className="mt-4 p-5">
@@ -162,8 +173,11 @@ function LiveCard({
       )}
 
       <ShopInfo business={business} locale={locale} />
+      <ShareCard business={business} card={card} locale={locale} />
+      <CardHistory card={card} locale={locale} />
       {(business.menu ?? []).some((m) => m.showInMenu) && <ShopMenu business={business} />}
       <AddToHome locale={locale} />
+      <MyData slug={slug} card={card} alerts={alerts} locale={locale} onChanged={onChanged} />
 
       {/* Always in reach. The gift side has its own button for the same code. */}
       {!step.ready && (

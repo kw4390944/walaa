@@ -103,6 +103,7 @@ export function parsePublicExtras(b: Record<string, unknown>): {
   openingHours: string | null;
   openingHoursAr: string | null;
   googleReviewUrl: string | null;
+  referralEnabled: boolean;
 } {
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   // These become links on the customer's page: web addresses only
@@ -113,6 +114,8 @@ export function parsePublicExtras(b: Record<string, unknown>): {
     openingHours: text(b.openingHours),
     openingHoursAr: text(b.openingHoursAr),
     googleReviewUrl: link(b.googleReviewUrl),
+    // A stopped shop takes no friends
+    referralEnabled: b.referralEnabled === true && b.active !== false,
     oldSlugs: Array.isArray(b.oldSlugs) ? b.oldSlugs.map(String) : [],
     takesCards: b.takesCards !== false && b.active !== false,
     stampMode: b.stampMode === "service" ? "service" : "visit",

@@ -35,6 +35,8 @@ export interface Business {
   openingHours?: string | null;
   openingHoursAr?: string | null;
   googleReviewUrl?: string | null;
+  /** A customer whose friend joins gets a stamp too */
+  referralEnabled?: boolean;
   remindersEnabled: boolean;
   inactivityDays: number;
   minDaysBetweenReminders: number;
@@ -150,6 +152,8 @@ export interface LoyaltyCardRecord {
   stampsRequired?: number;
   /** Gifts earned and not taken yet, with the name they had when earned */
   rewards?: { id: string; title: string; titleAr: string; earnedAt?: string }[];
+  /** Customer page only: the name this shop knows them by */
+  customerName?: string | null;
   /** Customer page only: the last gift taken, for a few days */
   lastGift?: { id: string; at: string; title: string; titleAr: string } | null;
   membershipId?: string;

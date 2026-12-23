@@ -21,6 +21,8 @@ interface QueuedMessage {
   bodyEn: string;
   url: string;
   kind: string;
+  /** What a newer notification may replace on the phone: only the same shop's, of the same kind */
+  tag?: string;
   subscriptions: QueuedSubscription[];
 }
 
@@ -81,7 +83,7 @@ async function flush() {
               title: en ? msg.titleEn : msg.title,
               body: en ? msg.bodyEn : msg.body,
               url: msg.url,
-              tag: msg.kind,
+              tag: msg.tag ?? msg.kind,
             });
             try {
               await webpush.sendNotification(

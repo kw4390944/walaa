@@ -7,6 +7,7 @@ export interface ShopInfoAnswer {
   mapUrl?: string | null;
   googleReviewUrl?: string | null;
   firstStampGift?: boolean;
+  referralEnabled?: boolean;
 }
 
 /** The shop's contact details and what it switched on for its cards */
@@ -16,6 +17,10 @@ export function getShopInfo() {
 
 export function setFirstStampGift(on: boolean) {
   return callRpc("owner_update_settings", { p_first_stamp_gift: on });
+}
+
+export function setReferral(on: boolean) {
+  return callRpc("owner_update_settings", { p_referral_enabled: on });
 }
 
 /** An empty text clears a field. Hours are written in the language the owner is using. */

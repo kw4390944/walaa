@@ -37,7 +37,7 @@ self.addEventListener("activate", (event) => {
 
 /* Customer pages that should still open offline (the card renders from its saved copy). */
 function isOfflinePage(url) {
-  return url.pathname === "/" || url.pathname.startsWith("/card/") || url.pathname.startsWith("/join/");
+  return url.pathname === "/" || url.pathname === "/cards" || url.pathname.startsWith("/card/") || url.pathname.startsWith("/join/");
 }
 
 self.addEventListener("fetch", (event) => {

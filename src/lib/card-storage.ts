@@ -10,6 +10,8 @@
 const TOKEN_KEY = (slug: string) => `walaa_card_token_${slug}`;
 const CACHE_KEY = (slug: string) => `walaa_card_cache_${slug}`;
 const LAST_CARD_KEY = "walaa_last_card";
+/** Fired on this page when a card is added or removed */
+export const CARDS_CHANGED = "walaa-cards-changed";
 
 export const CARD_TOKEN_RE = /^[0-9a-f]{32}$/i;
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -77,6 +79,7 @@ export function saveCardToken(slug: string, token: string) {
   safeSet(TOKEN_KEY(slug), token);
   safeSet(LAST_CARD_KEY, JSON.stringify({ slug, token }));
   writeLastCardCookie(`${slug}.${token.toLowerCase()}`);
+  window.dispatchEvent(new Event(CARDS_CHANGED));
 }
 
 /** Only call when the server confirmed the card no longer exists. */
@@ -86,6 +89,58 @@ export function forgetCard(slug: string) {
   const last = getLastCard();
   if (last?.slug === slug) safeRemove(LAST_CARD_KEY);
   if (readLastCardCookie()?.slug === slug) writeLastCardCookie(null);
+  window.dispatchEvent(new Event(CARDS_CHANGED));
+}
+
+export interface SavedCard {
+  /** Every address this card is saved under: a shop that changed its link leaves two */
+  slugs: string[];
+  token: string;
+  cached: CachedCard | null;
+}
+
+/** All the cards on this phone, each one once. */
+export function listSavedCards(): SavedCard[] {
+  const slugs = new Set<string>();
+  const prefix = TOKEN_KEY("");
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key?.startsWith(prefix)) slugs.add(key.slice(prefix.length));
+    }
+  } catch {
+    // No storage: the cookie below still knows the last card
+  }
+  const last = getLastCard();
+  if (last) slugs.add(last.slug);
+
+  const cards = new Map<string, SavedCard>();
+  for (const slug of slugs) {
+    const token = SLUG_RE.test(slug) ? getSavedCardToken(slug)?.toLowerCase() : null;
+    if (!token) continue;
+    const cached = getCachedCard(slug);
+    const known = cards.get(token);
+    if (!known) {
+      cards.set(token, { slugs: [slug], token, cached });
+    } else if (cached && cached.savedAt > (known.cached?.savedAt ?? "")) {
+      // The address opened last is the one that works today
+      cards.set(token, { slugs: [slug, ...known.slugs], token, cached });
+    } else {
+      known.slugs.push(slug);
+    }
+  }
+  return [...cards.values()];
+}
+
+/** Drop a card from this phone, its offline page too. */
+export async function removeCardFromPhone(slugs: string[]) {
+  for (const slug of slugs) forgetCard(slug);
+  try {
+    const cache = await caches.open("walaa-pages-v2");
+    await Promise.all(slugs.map((slug) => cache.delete(`${window.location.origin}/card/${slug}`)));
+  } catch {
+    // no cache support: nothing to drop
+  }
 }
 
 export function getLastCard(): { slug: string; token: string } | null {

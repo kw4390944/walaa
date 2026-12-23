@@ -11,7 +11,7 @@ import { useAppState } from "@/lib/design-context";
 import { normalizeEgyptPhone } from "@/lib/domain";
 import { isSupabaseConfigured } from "@/lib/supabase-live";
 import { cardPath, saveCardToken } from "@/lib/card-storage";
-import { askForCard, joinShop, rememberAsk, rememberedAsk } from "@/lib/api/join";
+import { askForCard, forgetFriendCode, joinShop, rememberAsk, rememberedAsk } from "@/lib/api/join";
 import { IndustryEmblem } from "./industry-icons";
 import { GiftList, MenuList } from "./menu-list";
 import { RecoveryWait } from "./recovery-wait";
@@ -21,12 +21,15 @@ interface EnrollmentViewProps {
   business?: Business;
   embedded?: boolean;
   claimToken?: string | null;
+  /** Who sent them the link */
+  friend?: { code: string; name: string | null } | null;
 }
 
 export function EnrollmentView({
   business: businessProp,
   embedded = false,
   claimToken = null,
+  friend = null,
 }: EnrollmentViewProps) {
   const router = useRouter();
   const state = useAppState();
@@ -116,8 +119,9 @@ export function EnrollmentView({
         return;
       }
       setSubmitting(true);
-      const res = await joinShop(business.slug, normalized, fullName.trim().slice(0, 60) || null, claimToken);
+      const res = await joinShop(business.slug, normalized, fullName.trim().slice(0, 60) || null, claimToken, friend?.code ?? null);
       if (res.ok && res.data.qrToken) {
+        forgetFriendCode(business.slug);
         openCard(res.data.qrToken);
         return;
       }
@@ -212,6 +216,11 @@ export function EnrollmentView({
           </div>
         ) : (
           <>
+            {friend?.name && (
+              <p data-testid="invited-by" className="mt-6 -mb-2 text-center text-lg font-extrabold text-[var(--ink)]">
+                {locale === "ar" ? `دعوة من ${friend.name}` : `An invite from ${friend.name}`}
+              </p>
+            )}
             {/* Soft Pastel Reward Highlight Pill */}
             <div
               style={{
@@ -305,6 +314,8 @@ export function EnrollmentView({
 
             <p style={{ color: "var(--ink-muted)" }} className="mt-5 text-center text-sm font-medium">
               {t.join.instantNote}
+              <br />
+              {locale === "ar" ? "رقمك بيستخدمه المحل ده بس لكارتك" : "Only this shop uses your number, for your card"}
             </p>
           </>
         )}

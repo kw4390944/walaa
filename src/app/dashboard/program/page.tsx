@@ -9,7 +9,7 @@ import { LoyaltyCard } from "@/components/loyalty-card";
 import { QrCodeSvg } from "@/components/qr-code";
 import { NumberField } from "@/components/number-field";
 import { OwnerAccount } from "@/components/owner-account";
-import { FirstStampSwitch } from "@/components/first-stamp-switch";
+import { CardExtras } from "@/components/card-extras";
 import { ShopContact } from "@/components/shop-contact";
 import { FeatureSwitches } from "@/components/feature-switches";
 
@@ -141,7 +141,7 @@ export default function ProgramSettingsPage() {
           </button>
 
           <ShopContact />
-          <FirstStampSwitch />
+          <CardExtras />
 
           {/* Shop Join QR Card */}
           <div

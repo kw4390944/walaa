@@ -1,7 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CARDS_CHANGED, listSavedCards } from "@/lib/card-storage";
 import { useAppState } from "@/lib/design-context";
 import { BrandMark, BrandWordmark, ThemeToggle } from "./brand-mark";
 
@@ -14,6 +16,17 @@ export function StudioBar({ auto = false }: { auto?: boolean }) {
   const { locale, setLocale } = useAppState();
   // Signing up needs no extras: the phone itself decides between light and dark
   const joining = pathname.startsWith("/join/");
+  const onCard = pathname.startsWith("/card/");
+  const [manyCards, setManyCards] = useState(false);
+
+  // One card needs no list
+  useEffect(() => {
+    if (!onCard) return;
+    const count = () => setManyCards(listSavedCards().length > 1);
+    count();
+    window.addEventListener(CARDS_CHANGED, count);
+    return () => window.removeEventListener(CARDS_CHANGED, count);
+  }, [onCard]);
 
   // Dashboard, Admin Control Room and the landing page have their own headers
   if (
@@ -42,6 +55,11 @@ export function StudioBar({ auto = false }: { auto?: boolean }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {onCard && manyCards && (
+            <Link href="/cards" data-testid="my-cards" className="btn-secondary h-10 px-3 text-sm">
+              {locale === "ar" ? "كروتي" : "My cards"}
+            </Link>
+          )}
           {!joining && <ThemeToggle />}
           <button
             type="button"
