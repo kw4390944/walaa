@@ -86,7 +86,7 @@ END $$;
 DO $$
 DECLARE f TEXT;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['owner_get_workspace()', 'owner_list_customers(text,text,int,int)', 'owner_get_customer(uuid)',
+  FOREACH f IN ARRAY ARRAY['owner_get_workspace(timestamptz)', 'owner_list_customers(text,text,int,int)', 'owner_get_customer(uuid)',
     'owner_update_customer(uuid,text,text,text)', 'owner_delete_card(uuid)', 'owner_restore_card(uuid)', 'owner_mark_whatsapp_reminded(uuid,text)'] LOOP
     IF has_function_privilege('anon', 'public.' || f, 'execute') OR NOT has_function_privilege('authenticated', 'public.' || f, 'execute') THEN
       RAISE EXCEPTION 'wrong grants on %', f;

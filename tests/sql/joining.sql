@@ -129,7 +129,7 @@ SELECT pg_temp.is('joins', public.public_enroll_customer('join-old-address', '+2
 -- Who may call what
 SELECT pg_temp.is('customers can''t answer', has_function_privilege('anon', f, 'execute')::TEXT, 'false')
 FROM unnest(ARRAY['public.owner_answer_recovery(uuid,boolean)', 'public.owner_list_recovery_requests()',
-                  'public.owner_get_stamp_token_status(text)', 'public.owner_get_workspace()']) f;
+                  'public.owner_get_stamp_token_status(text)', 'public.owner_get_workspace(timestamptz)']) f;
 SELECT pg_temp.is('customers can call', has_function_privilege('anon', f, 'execute')::TEXT, 'true')
 FROM unnest(ARRAY['public.public_get_shop(text)', 'public.public_request_recovery(text,text,text)',
                   'public.public_check_recovery(text)', 'public.public_hold_stamp_token(text,text)']) f;

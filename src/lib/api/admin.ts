@@ -15,6 +15,8 @@ export interface AdminShop {
   shopName: string;
   category: BusinessCategory;
   email: string;
+  /** Asked to confirm the email and has not yet */
+  emailWaiting: boolean;
   phoneWa: string | null;
   accessExpiresAt: string | null;
   createdAt: string;
@@ -105,6 +107,7 @@ export interface SystemState {
   push: { sentToday: number; failedToday: number; sentWeek: number; failedWeek: number; stuck: number };
   /** When alerts last went through the sender; it runs every 15 minutes */
   lastRunAt: string | null;
+  backup: { at: string | null; bytes: number | null; failed: string | null };
   dbBytes: number;
   dbLimitBytes: number;
   log: LogEntry[];

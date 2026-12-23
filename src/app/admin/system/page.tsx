@@ -2,17 +2,22 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Download } from "lucide-react";
 import { useAdmin } from "@/components/admin/admin-context";
 import { Safety } from "@/components/admin/safety";
 import { Loading, LoadFailed, PageTitle, TILE, TILE_BUTTON } from "@/components/admin/ui";
 import { adminError, areaText, logText } from "@/lib/admin-text";
 import { getSystem, resolveError, type LogEntry, type SystemState } from "@/lib/api/admin";
+import { saveBackup } from "@/lib/api/backup";
 import { cairoDay, describeAgo, formatDayLabel, formatTime } from "@/lib/time-format";
 
 const FIRST = 20;
 /** The sender runs every 15 minutes; this long without it means it stopped */
 const STOPPED_AFTER = 45 * 60_000;
+/** One a day; two days without one is a fault */
+const BACKUP_LATE = 48 * 3_600_000;
+const size = (bytes: number, ar: boolean) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} ${ar ? "كيلو" : "KB"}` : `${mb(bytes)} ${ar ? "ميجا" : "MB"}`;
 const mb = (bytes: number) => Math.round(bytes / 1024 / 1024);
 
 /** Is everything working? Then the admin's own safety, and what was done from here. */
@@ -24,6 +29,7 @@ export default function AdminSystemPage() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [all, setAll] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -40,12 +46,18 @@ export default function AdminSystemPage() {
   const retry = () => setAttempt((n) => n + 1);
   if (!state || failed) return failed ? <LoadFailed ar={ar} onRetry={retry} /> : <Loading />;
 
-  const { log, push, errors } = state;
+  const { log, push, errors, backup } = state;
   const left = Math.max(0, state.dbLimitBytes - state.dbBytes);
   const used = Math.min(100, Math.round((state.dbBytes / state.dbLimitBytes) * 100));
   const stopped = !state.lastRunAt || Date.now() - Date.parse(state.lastRunAt) > STOPPED_AFTER;
   const pushBad = stopped || push.stuck > 0 || push.failedToday > push.sentToday;
 
+  const download = async () => {
+    setSaving(true);
+    const ok = await saveBackup();
+    setSaving(false);
+    if (!ok) say(ar ? "مانزلتش، جرّب تاني" : "It didn't download, try again");
+  };
   const solve = async (id: string) => {
     const res = await resolveError(id, true);
     if (!res.ok) return say(adminError(res.code, ar));
@@ -75,7 +87,7 @@ export default function AdminSystemPage() {
   return (
     <div data-testid="admin-system">
       <PageTitle>{ar ? "السيستم" : "System"}</PageTitle>
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {box("sys-errors", ar ? "أخطاء النهارده" : "Faults today", String(state.errorsToday), state.errorsToday ? (ar ? "تفاصيلها تحت" : "Details below") : ar ? "كله تمام" : "All good", state.errorsToday > 0)}
         {box(
           "sys-push",
@@ -108,6 +120,24 @@ export default function AdminSystemPage() {
             {ar ? `مستخدم ${used}% من ${mb(state.dbLimitBytes)}` : `${used}% of ${mb(state.dbLimitBytes)} used`}
           </>,
           used >= 80,
+        )}
+        {box(
+          "sys-backup",
+          ar ? "آخر نسخة احتياطية" : "Last backup",
+          backup.at ? describeAgo(backup.at, locale) : ar ? "لسه مفيش" : "None yet",
+          backup.at && !backup.failed ? (
+            <button type="button" data-testid="backup-download" disabled={saving} onClick={() => void download()} className={`${TILE_BUTTON} mt-2 h-11 w-full text-[15px]`}>
+              <Download className="h-4.5 w-4.5" />
+              {saving ? (ar ? "ثانية واحدة…" : "One moment…") : ar ? `نزّلها عندك · ${size(backup.bytes ?? 0, ar)}` : `Keep a copy · ${size(backup.bytes ?? 0, ar)}`}
+            </button>
+          ) : backup.failed ? (
+            ar ? "آخر محاولة مانجحتش، بنجرّب تاني كل ساعة" : "The last try failed. It tries again every hour."
+          ) : ar ? (
+            "بتتعمل لوحدها كل يوم الفجر"
+          ) : (
+            "Made by itself every night"
+          ),
+          !backup.at || Boolean(backup.failed) || Date.now() - Date.parse(backup.at) > BACKUP_LATE,
         )}
       </section>
 

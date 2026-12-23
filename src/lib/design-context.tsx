@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { currentView, viewFetch } from "@/lib/shop-view";
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
+import { mergeRows, type Workspace } from "./workspace";
 import { ALL_PERMISSIONS } from "./staff";
 import { ALL_FEATURES, parseFeatures, parseGifts, parseServices } from "./catalog";
 import {
@@ -105,7 +106,8 @@ interface AppStateContextValue {
   isOwnerAuthenticated: boolean;
   hasActiveAccess: boolean;
   isAdminUser: boolean;
-  syncFromSupabase: () => Promise<void>;
+  /** Load the shop, or what changed in it. Answers what the server said, or null when it could not. */
+  syncFromSupabase: () => Promise<Workspace | null>;
   signOutOwner: () => Promise<void>;
   /** Last failed save/stamp in live mode, shown by the dashboard shell. */
   actionError: string | null;
@@ -445,30 +447,59 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [businesses, activeBusinessSlug],
   );
 
-  const syncFromSupabase = useCallback(async () => {
+  /** The last answer about the shop: what a later, shorter one is added to */
+  const workspace = useRef<{ who: string; at: string; rows: Record<string, unknown>[]; loadedAt: number } | null>(null);
+  const syncing = useRef<Promise<Workspace | null> | null>(null);
+  const syncNumber = useRef(0);
+
+  const loadWorkspace = useCallback(async (): Promise<Workspace | null> => {
     const sb = getBrowserSupabase();
     if (!sb) {
       setAuthReady(true);
-      return;
+      return null;
     }
+    const mine = ++syncNumber.current;
     try {
       const {
         data: { session },
       } = await sb.auth.getSession();
+      if (mine !== syncNumber.current) return null;
       if (!session?.user) {
+        workspace.current = null;
         setIsOwnerAuthenticated(false);
         setHasActiveAccess(false);
         setIsAdminUser(false);
         setAuthReady(true);
-        return;
+        return null;
       }
       setIsOwnerAuthenticated(true);
-      const { data, error } = await sb.rpc("owner_get_workspace");
+      const who = `${session.user.id}|${currentView()?.ownerId ?? ""}`;
+      const before = workspace.current?.who === who ? workspace.current : null;
+      let { data, error } = await sb.rpc("owner_get_workspace", before ? { p_since: before.at } : {});
+      let rows = (data?.cards ?? []) as Record<string, unknown>[];
+      if (before && data?.changesOnly) {
+        const merged = mergeRows(before.rows, rows, (data.gone ?? []) as string[]);
+        if (merged.length === Number(data.cardsTotal)) rows = merged;
+        else {
+          // Something was deleted for good, or this phone missed a change: take the whole list again
+          ({ data, error } = await sb.rpc("owner_get_workspace"));
+          rows = (data?.cards ?? []) as Record<string, unknown>[];
+        }
+      }
+      // Somebody else signed in, or out, while this was on its way
+      if (mine !== syncNumber.current) return null;
+      if (error && before) {
+        // A refresh that failed leaves the screen as it was
+        return null;
+      }
       if (error || !data || !data.profile) {
+        workspace.current = null;
         setHasActiveAccess(false);
         setAuthReady(true);
-        return;
+        return null;
       }
+      workspace.current = { who, at: String(data.at ?? ""), rows, loadedAt: Date.now() };
+      if (!data.at) workspace.current = null;
 
       const profile = data.profile as {
         id: string;
@@ -554,7 +585,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setBusinesses([mappedBiz]);
         setActiveBusinessSlug(mappedBiz.slug);
 
-        const rawCards = Array.isArray(data.cards) ? (data.cards as Record<string, unknown>[]) : [];
+        const rawCards = rows;
         const rawDue = Array.isArray(data.due) ? (data.due as Record<string, unknown>[]) : [];
         const customerById = new Map<string, CustomerProfile>();
         const cardById = new Map<string, LoyaltyCardRecord>();
@@ -598,22 +629,50 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           })),
         );
       }
+      return data as Workspace;
     } finally {
-      setAuthReady(true);
+      if (mine === syncNumber.current) setAuthReady(true);
     }
   }, []);
 
+  /** Everything about the shop the first time, only what changed after that. Calls at the same moment share one request. */
+  const syncFromSupabase = useCallback(
+    (restart = false): Promise<Workspace | null> => {
+      if (syncing.current && !restart) return syncing.current;
+      const run = loadWorkspace().finally(() => {
+        if (syncing.current === run) syncing.current = null;
+      });
+      syncing.current = run;
+      return run;
+    },
+    [loadWorkspace],
+  );
+
   useEffect(() => {
     if (!isLiveSupabase) return;
-    void syncFromSupabase();
     const sb = getBrowserSupabase();
     if (!sb) return;
+    let user: string | null | undefined;
     const {
       data: { subscription },
-    } = sb.auth.onAuthStateChange(() => {
-      void syncFromSupabase();
+    } = sb.auth.onAuthStateChange((event, session) => {
+      // The first event comes by itself on every page. After it, a renewed sign-in or a return
+      // to the tab says the same person again: that is no reason to load anything.
+      const now = session?.user.id ?? null;
+      if (now === user && event !== "MFA_CHALLENGE_VERIFIED") return;
+      user = now;
+      void syncFromSupabase(true);
     });
-    return () => subscription.unsubscribe();
+    // Back after a while: ask what changed
+    const back = () => {
+      const last = workspace.current?.loadedAt;
+      if (document.visibilityState === "visible" && last && Date.now() - last > 60_000) void syncFromSupabase();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", back);
+    };
   }, [isLiveSupabase, syncFromSupabase]);
 
   const signOutOwner = useCallback(async () => {

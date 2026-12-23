@@ -125,9 +125,7 @@ SELECT pg_temp.is('number gone with the last card', count(*)::TEXT, '0') FROM pu
 
 -- Nobody outside reaches the tables
 SELECT public.public_save_push_subscription(pg_temp.g('friend'), 'https://push.example/two', repeat('k', 60), repeat('a', 22));
-SET ROLE anon;
-SELECT pg_temp.is('anon reads no subscriptions', count(*)::TEXT, '0') FROM public.push_subscriptions;
+SELECT pg_temp.is('anon reads no subscriptions', has_table_privilege('anon', 'public.push_subscriptions', 'select')::TEXT, 'false');
 SELECT pg_temp.is('anon reads no totals', has_table_privilege('anon', 'public.erased_visit_counts', 'select')::TEXT, 'false');
-RESET ROLE;
 \o
 SELECT 'around_card: all good';

@@ -1,10 +1,14 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import webpush from "web-push";
+import { dailyBackup } from "@/lib/backup";
+import { mailNewErrors } from "@/lib/error-mail";
 import { reportServerError } from "@/lib/report-error-server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+/** The daily copy may take longer than sending alerts does */
+export const maxDuration = 300;
 
 interface QueuedSubscription {
   id: string;
@@ -178,10 +182,25 @@ async function flush() {
   return NextResponse.json({ ok: true, queuedReminders: queued, sent, failed });
 }
 
+// Asking the database whether these are due costs two calls: every few minutes is enough
+let lastChoresAt = 0;
+
+/** The daily copy and the message about new faults, after the answer has left */
+function chores() {
+  if (Date.now() - lastChoresAt < 5 * 60_000) return;
+  lastChoresAt = Date.now();
+  after(async () => {
+    await mailNewErrors();
+    await dailyBackup();
+  });
+}
+
 export async function POST() {
+  chores();
   return flush();
 }
 
 export async function GET() {
+  chores();
   return flush();
 }

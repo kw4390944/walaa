@@ -27,14 +27,13 @@ export function AdminSignIn() {
         setError(wrong.code === "invalid_credentials" ? (ar ? "الإيميل أو كلمة المرور غلط" : "Wrong email or password") : adminError("NETWORK", ar));
         return;
       }
-      const { data, error: failed } = await sb.rpc("owner_get_workspace");
-      if (failed || (data?.profile as { role?: string } | undefined)?.role !== "admin") {
+      const data = await syncFromSupabase();
+      if (data?.profile?.role !== "admin") {
         await sb.auth.signOut();
         setPassword("");
-        setError(failed ? adminError("NETWORK", ar) : ar ? "الحساب ده مش حساب الإدارة" : "This isn't the admin account");
+        setError(!data ? adminError("NETWORK", ar) : ar ? "الحساب ده مش حساب الإدارة" : "This isn't the admin account");
         return;
       }
-      await syncFromSupabase();
     } finally {
       setBusy(false);
     }

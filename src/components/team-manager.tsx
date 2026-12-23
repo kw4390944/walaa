@@ -5,6 +5,7 @@ import { Check, ChevronDown, Copy, KeyRound, Loader2, MessageCircle, Plus, Power
 import { cn } from "@/lib/cn";
 import { moveStaff } from "@/lib/api/branches";
 import { useAppState } from "@/lib/design-context";
+import { passwordProblem, passwordProblemText } from "@/lib/password";
 import { PERMISSION_LABELS, STAFF_PERMISSIONS, isValidEmail, normalizeEmail } from "@/lib/staff";
 import { formatDayTime } from "@/lib/time-format";
 import { useBranches } from "@/lib/use-branches";
@@ -18,7 +19,7 @@ const ROLE_LABEL: Record<StaffRole, { ar: string; en: string; hintAr: string; hi
 const ERRORS: Record<string, { ar: string; en: string }> = {
   EMAIL_TAKEN: { ar: "الإيميل ده عليه حساب في تاني قبل كده. استخدم إيميل غيره.", en: "This email already has a Tany account. Use a different one." },
   INVALID_EMAIL: { ar: "اكتب إيميل صحيح للموظف.", en: "Enter a valid email for the staff member." },
-  WEAK_PASSWORD: { ar: "كلمة المرور لازم ٨ حروف على الأقل.", en: "Password must be at least 8 characters." },
+  WEAK_PASSWORD: { ar: "كلمة المرور سهلة أو قصيرة، اختار واحدة تانية.", en: "That password is too easy or short. Choose another." },
   INVALID_NAME: { ar: "اكتب اسم الموظف.", en: "Enter the staff member's name." },
   TOO_MANY_STAFF: { ar: "وصلت للحد الأقصى (٣٠ موظف).", en: "You reached the limit (30 staff)." },
   ACCESS_REQUIRED: { ar: "اشتراك المحل مش مفعّل.", en: "The shop's subscription isn't active." },
@@ -453,7 +454,8 @@ function AddStaffForm({
     const login = normalizeEmail(email);
     if (!name.trim()) return setError(errorText("INVALID_NAME", locale));
     if (!isValidEmail(login)) return setError(errorText("INVALID_EMAIL", locale));
-    if (password.length < 8) return setError(errorText("WEAK_PASSWORD", locale));
+    const weak = passwordProblem(password, { email: login });
+    if (weak) return setError(passwordProblemText(weak, locale === "ar"));
     setBusy(true);
     const r = await state.createStaff({ name: name.trim(), email: login, password, staffRole: role, permissions: perms });
     if (!r.ok) {

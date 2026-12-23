@@ -245,6 +245,11 @@ export default function AdminShopPage() {
             {s.email}
           </span>
         </p>
+        {s.emailWaiting && (
+          <p data-testid="email-waiting" className="-mt-2 pb-2 ps-8 text-[15px] font-bold text-[var(--danger)]">
+            {ar ? "لسه ماأكدش الإيميل" : "Email not confirmed yet"}
+          </p>
+        )}
         <p className="pb-3 text-[15px] font-semibold text-[var(--ink-muted)]">
           {ar ? "سجّل" : "Joined"} {day(s.createdAt, ar)}
           {data.lastLoginAt && <> · {ar ? "آخر دخول" : "last sign-in"} {describeAgo(data.lastLoginAt, ar ? "ar" : "en")}</>}

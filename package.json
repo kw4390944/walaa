@@ -12,11 +12,14 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
+    "@vercel/blob": "^3.0.1",
+    "botid": "^1.5.17",
     "clsx": "^2.1.1",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.511.0",
     "motion": "^15.0.3",
     "next": "^15.5.31",
+    "nodemailer": "^11.1.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -26,6 +29,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.8",
     "@types/node": "^22.15.30",
+    "@types/nodemailer": "^8.0.2",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.5",

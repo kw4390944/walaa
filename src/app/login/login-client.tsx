@@ -25,10 +25,13 @@ import { cardPath, getLastCard } from "@/lib/card-storage";
 import { endDateLabel } from "@/lib/subscription";
 import { CATEGORY_PRESETS } from "@/lib/domain";
 import { lastVisitId } from "@/lib/landing-visit";
+import { passwordProblem, passwordProblemText } from "@/lib/password";
 import { springs } from "@/lib/motion";
 import { flushPushQueue } from "@/lib/push-client";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useAppState } from "@/lib/design-context";
+import { startRobotCheck } from "@/lib/robot-check";
+import { ConfirmEmailNote } from "@/components/confirm-email-note";
 import { IndustryEmblem } from "@/components/industry-icons";
 import type { BusinessCategory } from "@/lib/types";
 import { isValidEmail, isValidStaffUsername, normalizeStaffUsername, staffEmail } from "@/lib/staff";
@@ -50,6 +53,8 @@ interface GatedState {
   phoneWa: string;
   expired: boolean;
   expiresAt?: string | null;
+  /** We sent a message to their email and they haven't opened its link */
+  emailWaiting: boolean;
 }
 
 type Screen = "signin" | "customer" | "signup-shop" | "signup-account";
@@ -77,6 +82,25 @@ function authProblem(err: AuthError, isRtl: boolean): string | null {
   return null;
 }
 
+function signUpProblem(code: string, isRtl: boolean): string {
+  switch (code) {
+    case "EMAIL_TAKEN":
+      return isRtl ? "الإيميل ده متسجل قبل كده. ارجع لصفحة الدخول وادخل بيه." : "This email already has an account. Go back to sign in and use it there.";
+    case "INVALID_EMAIL":
+      return isRtl ? "اكتب إيميل صحيح" : "Enter a valid email";
+    case "WEAK_PASSWORD":
+      return passwordProblemText("COMMON", isRtl);
+    case "TOO_MANY":
+      return isRtl ? "محاولات كتير. استنى شوية وجرّب تاني." : "Too many tries. Wait a little and try again.";
+    case "ROBOT":
+      return isRtl ? "ماقدرناش نكمّل التسجيل من هنا. كلّمنا على واتساب ونسجّلك." : "We couldn't register you from here. Message us on WhatsApp and we'll do it.";
+    case "NETWORK":
+      return isRtl ? "مفيش اتصال. اتأكد من النت وجرّب تاني." : "Can't connect. Check your internet and try again.";
+    default:
+      return isRtl ? "التسجيل ماكملش. راجع البيانات وجرّب تاني." : "That didn't work. Check your details and try again.";
+  }
+}
+
 /**
  * The shop's front door. Owners and staff share one form; registering a shop and
  * finding a customer card are separate screens with their own address, so the
@@ -96,6 +120,7 @@ export function LoginClient() {
   const [staffBlocked, setStaffBlocked] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [website, setWebsite] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [shopName, setShopName] = useState("");
   const [phoneWa, setPhoneWa] = useState("");
@@ -129,6 +154,12 @@ export function LoginClient() {
     setStaffBlocked(false);
   }, [screen]);
 
+  // The hidden robot check, only where a shop is registered. It must be there before the form is sent.
+  const signingUp = screen === "signup-shop" || screen === "signup-account";
+  useEffect(() => {
+    if (signingUp) startRobotCheck();
+  }, [signingUp]);
+
   const isGated = gated !== null;
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -142,24 +173,13 @@ export function LoginClient() {
     } = await sb.auth.getSession();
     if (!session?.user) return false;
 
-    const { data } = await sb.rpc("owner_get_workspace");
-    const profile = data?.profile as
-      | {
-          kind?: "owner" | "staff";
-          role: string;
-          access_expires_at: string | null;
-          shop_name: string | null;
-          email: string | null;
-          phone_wa: string | null;
-        }
-      | undefined;
-
+    const data = await syncFromSupabase();
+    const profile = data?.profile;
     if (!profile) return false;
     if (profile.kind === "staff") {
       const ok = profile.access_expires_at !== null && new Date(profile.access_expires_at).getTime() > Date.now();
       setPassword("");
       if (ok) {
-        await syncFromSupabase();
         setIdentifier("");
         router.replace("/dashboard");
         return true;
@@ -175,7 +195,6 @@ export function LoginClient() {
         new Date(profile.access_expires_at).getTime() > Date.now());
 
     if (active) {
-      await syncFromSupabase();
       setIdentifier("");
       setEmail("");
       setPassword("");
@@ -193,6 +212,7 @@ export function LoginClient() {
         profile.access_expires_at !== null &&
         new Date(profile.access_expires_at).getTime() <= Date.now(),
       expiresAt: profile.access_expires_at,
+      emailWaiting: data?.emailWaiting === true,
     });
     return false;
   };
@@ -275,8 +295,9 @@ export function LoginClient() {
       setError(isRtl ? "اكتب إيميل صحيح" : "Enter a valid email");
       return;
     }
-    if (password.length < 6) {
-      setError(isRtl ? "كلمة المرور لازم تكون ٦ حروف أو أرقام على الأقل" : "Password must be at least 6 characters");
+    const weak = passwordProblem(password, { email, phone: phoneWa, shopName });
+    if (weak) {
+      setError(passwordProblemText(weak, isRtl));
       return;
     }
     const sb = getBrowserSupabase();
@@ -284,53 +305,31 @@ export function LoginClient() {
       router.push("/dashboard");
       return;
     }
-    const alreadyRegistered = isRtl
-      ? "الإيميل ده متسجل قبل كده. ارجع لصفحة الدخول وادخل بيه."
-      : "This email already has an account. Go back to sign in and use it there.";
     setBusy(true);
     try {
-      const { data: signUpData, error: signUpErr } = await sb.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            full_name: ownerName.trim() || shopName.trim(),
-            shop_name: shopName.trim(),
-            category,
-            phone_wa: phoneWa.trim(),
-          },
-        },
-      });
-      if (signUpErr) {
-        setError(
-          signUpErr.code === "user_already_exists" || signUpErr.code === "email_exists"
-            ? alreadyRegistered
-            : (authProblem(signUpErr, isRtl) ??
-                (isRtl ? "التسجيل ماكملش. راجع البيانات وجرّب تاني." : signUpErr.message)),
-        );
-        return;
-      }
-      // With email confirmation on, a taken email comes back as a user with no identities
-      if (!signUpData.session && signUpData.user?.identities?.length === 0) {
-        setError(alreadyRegistered);
+      const res = await fetch("/api/signup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ shopName, category, phone: phoneWa, ownerName, email, password, website }),
+      })
+        .then((r) => r.json() as Promise<{ ok: boolean; code?: string }>)
+        .catch(() => ({ ok: false, code: "NETWORK" }));
+      if (!res.ok) {
+        setError(signUpProblem(res.code ?? "", isRtl));
         return;
       }
       // The admin hears about the new shop now, not at the next round
       flushPushQueue();
-      if (signUpData.session) {
-        const visit = lastVisitId();
-        if (visit) void callRpc("owner_came_from", { p_visit: visit });
-        await checkLiveAccessAndRoute();
-      } else {
-        setEmail("");
-        setPassword("");
-        setGated({
-          shopName: shopName.trim(),
-          email: email.trim(),
-          phoneWa: phoneWa.trim(),
-          expired: false,
-        });
+      const { error: signInErr } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (signInErr) {
+        // The shop is registered; only this sign-in failed
+        setIdentifier(email.trim());
+        go("signin");
+        return;
       }
+      const visit = lastVisitId();
+      if (visit) void callRpc("owner_came_from", { p_visit: visit });
+      await checkLiveAccessAndRoute();
     } finally {
       setBusy(false);
     }
@@ -423,6 +422,8 @@ export function LoginClient() {
             <MessageCircle className="h-5 w-5" />
             <span>{gated.expired ? (isRtl ? "جدّد على واتساب" : "Renew on WhatsApp") : isRtl ? "فعّل على واتساب" : "Activate on WhatsApp"}</span>
           </a>
+
+          {gated.emailWaiting && !gated.expired && <ConfirmEmailNote email={gated.email} ar={isRtl} />}
 
           {!gated.expired && (
             <button type="button" disabled={busy} onClick={() => void handleRefreshAccess()} className="btn-secondary mt-3 h-11 w-full text-sm">
@@ -795,11 +796,15 @@ export function LoginClient() {
               <PasswordField
                 id="su-pass"
                 autoComplete="new-password"
-                hint={isRtl ? "٦ حروف أو أرقام على الأقل." : "At least 6 characters."}
+                hint={isRtl ? "8 حروف أو أرقام على الأقل." : "At least 8 characters."}
                 value={password}
                 onChange={setPassword}
                 isRtl={isRtl}
               />
+              {/* Nobody sees this box, so only a program fills it */}
+              <div aria-hidden className="absolute h-px w-px overflow-hidden opacity-0" style={{ insetInlineStart: 0 }}>
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+              </div>
               {errorBox}
               <button type="submit" disabled={busy} className="btn-primary h-13 w-full text-base">
                 <span>

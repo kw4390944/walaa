@@ -42,6 +42,27 @@ Optional: `supabase/setup/reminders_schedule.sql` sends automatic reminders ever
 
 On iPhone, customers must add the card to the home screen before they can turn alerts on (iOS 16.4+). Clients without alerts appear in the dashboard's WhatsApp reminder list.
 
+## Daily backup
+
+Every night from 4:00 (Cairo) the app writes the whole database into one encrypted file and puts it in a **private Vercel Blob store**, away from the database. It keeps 30 days and removes the oldest copies before the store fills up. The database schedule that sends reminders also starts it, so there is nothing else to schedule; a failed copy is tried again every hour and shows in red on the admin's System page.
+
+To turn it on: in Vercel → Storage create a Blob store with **Private** access and connect it to the project, add `BACKUP_KEY` (`openssl rand -hex 32`), redeploy. Keep the key outside Vercel too: without it a copy can never be opened. Phone sign-in codes (two-step) and settings in Vercel and Supabase are not in the copy.
+
+To put a copy back:
+
+1. Download the file from the System page, or from the store in Vercel.
+2. Make a new Supabase project and apply every file in `supabase/migrations` in number order.
+3. `BACKUP_KEY=... node scripts/open-backup.mjs <file> > restore.sql`
+4. `psql "<the new database>" -v ON_ERROR_STOP=1 -f restore.sql`, then delete `restore.sql`: it holds real customer data.
+
+## Email (optional)
+
+With `SMTP_USER` and `SMTP_PASS` set (a Gmail address and its app password), a new owner gets a link to confirm their email and new faults are sent to `ALERTS_EMAIL`, one message an hour at most. Without them nothing is sent and nobody is asked to confirm.
+
+## Registering a shop
+
+Shops register through `/api/signup`, which refuses programs (Vercel BotID and a hidden box), weak passwords and too many tries. For this to be the only way in, turn off **Allow new users to sign up** in Supabase → Authentication → Sign In / Providers, after this version is live. The app itself still creates accounts.
+
 ## Where things are
 
 - `src/app/card`, `src/app/join` — customer card and sign-up

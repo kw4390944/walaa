@@ -3,12 +3,13 @@
 import React, { useState } from "react";
 import { Check, Download, KeyRound, Share, Smartphone } from "lucide-react";
 import { useAppState } from "@/lib/design-context";
+import { passwordProblem, passwordProblemText } from "@/lib/password";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useInstallPrompt } from "@/lib/use-install";
 
 /** Owner account box: change password + install the dashboard on this phone. */
 export function OwnerAccount() {
-  const { locale, isLiveSupabase } = useAppState();
+  const { locale, isLiveSupabase, activeBusiness } = useAppState();
   const isRtl = locale === "ar";
   const { canPrompt, promptInstall, isStandalone, isIos } = useInstallPrompt();
 
@@ -21,8 +22,9 @@ export function OwnerAccount() {
   const changePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage(null);
-    if (next.length < 8) {
-      setMessage({ tone: "error", text: isRtl ? "كلمة المرور الجديدة لازم تكون ٨ حروف على الأقل" : "New password must be at least 8 characters" });
+    const weak = passwordProblem(next, { shopName: activeBusiness.nameAr });
+    if (weak) {
+      setMessage({ tone: "error", text: passwordProblemText(weak, isRtl) });
       return;
     }
     if (next !== confirm) {
@@ -41,6 +43,11 @@ export function OwnerAccount() {
       const email = data.session?.user.email;
       if (!email) {
         setMessage({ tone: "error", text: isRtl ? "سجّل دخول الأول" : "Please sign in first" });
+        return;
+      }
+      const personal = passwordProblem(next, { email });
+      if (personal) {
+        setMessage({ tone: "error", text: passwordProblemText(personal, isRtl) });
         return;
       }
       // Check the current password first so an unlocked phone can't change it
