@@ -275,6 +275,15 @@ function mapServerCard(row: Record<string, unknown>, inactivityDays: number) {
           : "due"
         : "scheduled",
     daysSinceLastVisit: days,
+    stampsRequired: row.stampsRequired == null ? undefined : Number(row.stampsRequired),
+    rewards: Array.isArray(row.rewards) ? (row.rewards as LoyaltyCardRecord["rewards"]) : undefined,
+    membershipId: row.membershipId ? String(row.membershipId) : undefined,
+    createdAt: row.createdAt ? String(row.createdAt) : undefined,
+    pending: Boolean(row.pending),
+    hidden: Boolean(row.hidden),
+    note: row.note ? String(row.note) : null,
+    usualGapDays: row.usualGapDays == null ? null : Number(row.usualGapDays),
+    nextExpectedAt: row.nextExpectedAt ? String(row.nextExpectedAt) : null,
   };
   const stage = Number(row.reminderStage ?? 0);
   if (stage === 1 || stage === 2) {

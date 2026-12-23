@@ -136,6 +136,19 @@ export interface LoyaltyCardRecord {
   notificationsEnabled: boolean;
   reminderStatus: "scheduled" | "due" | "sent" | "muted";
   daysSinceLastVisit: number;
+  /** Stamps this card needs. Cards already started keep the number they began with */
+  stampsRequired?: number;
+  /** Gifts earned and not taken yet, with the name they had when earned */
+  rewards?: { id: string; title: string; titleAr: string; earnedAt: string }[];
+  membershipId?: string;
+  createdAt?: string;
+  /** Joined from the poster and not stamped yet */
+  pending?: boolean;
+  /** Removed from the lists by the owner; visits still count in reports */
+  hidden?: boolean;
+  note?: string | null;
+  usualGapDays?: number | null;
+  nextExpectedAt?: string | null;
   /** Short code the staff can scan or type (live shops) */
   stampCode?: string;
   /** Customer allowed notifications on at least one device */
