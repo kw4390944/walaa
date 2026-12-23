@@ -89,11 +89,6 @@ export const COPY = {
       deactivate: "إيقاف",
       activate: "تفعيل",
       resetPin: "تغيير الرمز",
-      statusDue: "مجدول",
-      statusSent: "تم الإرسال",
-      statusScheduled: "نشط",
-      statusMuted: "مكتوم",
-      daysAgo: "منذ {n} يوم",
       periods: ["٣ شهور", "٦ شهور", "سنة"],
     },
     reminders: {
@@ -196,11 +191,6 @@ export const COPY = {
       deactivate: "Disable",
       activate: "Enable",
       resetPin: "Reset PIN",
-      statusDue: "Queued",
-      statusSent: "Sent",
-      statusScheduled: "Active",
-      statusMuted: "Muted",
-      daysAgo: "{n}d ago",
       periods: ["3M", "6M", "1Y"],
     },
     reminders: {

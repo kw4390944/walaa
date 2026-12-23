@@ -2,9 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, ChevronDown, Gift, Loader2, MessageCircle, Stamp, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { UndoButton, useMayUndo } from "@/components/customers/undo-button";
 import { cn } from "@/lib/cn";
+import { stampWord } from "@/lib/counter-text";
 import { useAppState } from "@/lib/design-context";
-import { cairoDay, formatDayLabel, formatTime } from "@/lib/time-format";
+import { cairoDay, formatDayLabel, formatDayTime, formatTime } from "@/lib/time-format";
 import type { ActivityEvent, ActivityMember, Locale } from "@/lib/types";
 
 const SOURCE_LABEL: Record<string, { ar: string; en: string }> = {
@@ -14,6 +17,8 @@ const SOURCE_LABEL: Record<string, { ar: string; en: string }> = {
   staff: { ar: "من لوحة المحل", en: "From the shop dashboard" },
   join_self: { ar: "أول ختم مع التسجيل", en: "First stamp on sign-up" },
   join_staff: { ar: "أول ختم مع التسجيل", en: "First stamp on sign-up" },
+  welcome: { ar: "أول ختم هدية من المحل", en: "The shop's free first stamp" },
+  referral: { ar: "عشان جاب صاحبه", en: "For bringing a friend" },
   self: { ar: "سجّل بنفسه من كود المحل", en: "Signed up from the shop code" },
 };
 
@@ -22,6 +27,8 @@ const NOTIF_KIND: Record<string, { ar: string; en: string }> = {
   reward_unlocked: { ar: "إشعار «الهدية جاهزة»", en: "“Gift ready” alert" },
   inactivity_reminder: { ar: "تذكير بميعاده", en: "Come-back reminder" },
   miss_you: { ar: "رسالة «وحشتنا»", en: "“We miss you” message" },
+  almost_there: { ar: "فاضله ختم على الهدية", en: "One stamp to a gift" },
+  gift_waiting: { ar: "هديته مستنياه", en: "Gift waiting" },
   birthday: { ar: "تهنئة عيد ميلاد", en: "Birthday greeting" },
 };
 
@@ -72,17 +79,23 @@ function headline(e: ActivityEvent, locale: Locale) {
   switch (e.kind) {
     case "stamp": {
       const n = e.delta ?? 1;
-      if (ar) return n === 1 ? "اتضاف ختم" : `اتضاف ${n} أختام`;
+      if (ar) return `اتضاف ${stampWord(n, "ar")}`;
       return n === 1 ? "Stamp added" : `${n} stamps added`;
     }
     case "redeem":
       if (e.details?.gift) return ar ? `استلم ${e.details.gift.title}` : `Got ${e.details.gift.title}`;
+      {
+        const gift = ar ? e.giftTitleAr : e.giftTitle;
+        if (gift) return ar ? `استلم ${gift}` : `Got ${gift}`;
+      }
       return ar ? "استلم هديته" : "Redeemed a gift";
     case "join":
       return ar ? "زبون جديد" : "New client";
     case "notification":
       if (e.channel === "whatsapp") {
         if (e.notificationKind === "miss_you") return ar ? "«وحشتنا» على واتساب" : "“We miss you” on WhatsApp";
+        if (e.notificationKind === "almost_there") return ar ? "«فاضلك ختم» على واتساب" : "“One stamp left” on WhatsApp";
+        if (e.notificationKind === "gift_waiting") return ar ? "«هديتك مستنياك» على واتساب" : "“Your gift is waiting” on WhatsApp";
         return ar ? "تذكير على واتساب" : "WhatsApp reminder";
       }
       return label(NOTIF_KIND, e.notificationKind, locale);
@@ -119,10 +132,12 @@ function DetailRow({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
-function EventRow({ e, locale }: { e: ActivityEvent; locale: Locale }) {
+function EventRow({ e, locale, onUndone }: { e: ActivityEvent; locale: Locale; onUndone: () => void }) {
   const ar = locale === "ar";
   const [open, setOpen] = useState(false);
   const who = e.customerName || e.phone;
+  const mayUndo = useMayUndo();
+  const { can } = useAppState();
   const staffLine = e.memberName
     ? `${e.memberName}${e.memberRole ? ` · ${roleLabel(e.memberRole, locale)}` : ""}`
     : null;
@@ -139,7 +154,7 @@ function EventRow({ e, locale }: { e: ActivityEvent; locale: Locale }) {
         <EventIcon e={e} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-[var(--ink)]">
-            {headline(e, locale)}
+            <span className={cn(e.reversedAt && "line-through opacity-60")}>{headline(e, locale)}</span>
             <span style={{ color: "var(--ink-secondary)" }} className="font-semibold">
               {" · "}
               {who}
@@ -153,7 +168,11 @@ function EventRow({ e, locale }: { e: ActivityEvent; locale: Locale }) {
             )}
           </p>
         </div>
-        <StatusPill status={status} locale={locale} />
+        {e.reversedAt ? (
+          <span className="shrink-0 rounded-full bg-[var(--danger-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--danger)]">{ar ? "رجع" : "Taken back"}</span>
+        ) : (
+          <StatusPill status={status} locale={locale} />
+        )}
         <ChevronDown
           className={cn("h-4 w-4 shrink-0 text-[var(--ink-muted)] transition-transform", open && "rotate-180")}
         />
@@ -221,6 +240,19 @@ function EventRow({ e, locale }: { e: ActivityEvent; locale: Locale }) {
               />
             </>
           )}
+          {e.reversedAt && (
+            <DetailRow k={ar ? "رجّعه" : "Taken back by"} v={`${e.reversedByName ? `${e.reversedByName} · ` : ""}${formatDayTime(e.reversedAt, locale)}`} />
+          )}
+          {((e.cardId && can("view_customers")) || mayUndo(e)) && (
+            <div className="flex flex-wrap items-center gap-2 pt-1.5 [&_.btn-secondary]:!bg-[var(--bg-sheet)]">
+              {(e.kind === "stamp" || e.kind === "redeem") && mayUndo(e) && <UndoButton id={e.id} kind={e.kind} onDone={onUndone} />}
+              {e.cardId && can("view_customers") && (
+                <Link href={`/dashboard/customers/${e.cardId}`} data-testid="open-customer" className="btn-secondary h-11 px-4 text-[15px]">
+                  {ar ? "صفحة الزبون" : "Their page"}
+                </Link>
+              )}
+            </div>
+          )}
         </dl>
       )}
     </li>
@@ -268,6 +300,12 @@ export function ActivityLog() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [load]);
+
+  // Only this line changes, so the list stays where the person is
+  const markUndone = (id: string) => {
+    const by = state.viewer.kind === "staff" ? state.viewer.name : null;
+    setEvents((prev) => prev.map((p) => (p.id === id ? { ...p, reversedAt: new Date().toISOString(), reversedByName: by } : p)));
+  };
 
   const loadMore = async () => {
     const last = events[events.length - 1];
@@ -371,7 +409,7 @@ export function ActivityLog() {
               </p>
               <ul className="divide-y divide-[var(--border)]">
                 {g.items.map((e) => (
-                  <EventRow key={e.id} e={e} locale={locale} />
+                  <EventRow key={e.id} e={e} locale={locale} onUndone={() => markUndone(e.id)} />
                 ))}
               </ul>
             </div>

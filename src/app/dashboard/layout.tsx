@@ -11,6 +11,7 @@ import { useAppState } from "@/lib/design-context";
 import { BrandMark, BrandWordmark, ThemeToggle } from "@/components/brand-mark";
 import { IndustryEmblem } from "@/components/industry-icons";
 import { RenewStrip } from "@/components/shop/subscription";
+import { WhatsAppAsk } from "@/components/shop/whatsapp-ask";
 import { useDashboardNav } from "@/components/shop/use-nav";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -67,7 +68,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // Anyone who opens a page they may not use (or the shop doesn't have) goes to the first one they may
   const allowed = [...navItems.map((n) => n.href), ...(rest.length ? ["/dashboard/more"] : [])];
-  const allowedHere = allowed.includes(pathname);
+  // A page inside a page (one customer) follows the page it is in
+  const here = pathname.startsWith("/dashboard/customers/") ? "/dashboard/customers" : pathname;
+  const allowedHere = allowed.includes(here);
   const first = allowed[0];
   useEffect(() => {
     if (isLiveSupabase && (!authReady || !hasActiveAccess)) return;
@@ -86,7 +89,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // Nothing to switch between: a cashier who only stamps gets the room instead of the bar
   const onlyStamps = navItems.length === 1 && navItems[0].href === "/dashboard/stamp";
   // The pages listed under "More" light up its tab
-  const barPath = rest.some((n) => n.href === pathname) ? "/dashboard/more" : pathname;
+  const barPath = rest.some((n) => n.href === pathname) ? "/dashboard/more" : here;
 
   const signOut = () => {
     void signOutOwner().then(() => router.replace("/login"));
@@ -134,7 +137,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           <nav aria-label="Dashboard navigation" className="mt-6 flex flex-col gap-1">
             {navItems.map((item) => {
-              const active = pathname === item.href;
+              const active = here === item.href;
               const Icon = item.icon;
               return (
                 <Link
@@ -261,6 +264,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </main>
         </div>
       </div>
+
+      <WhatsAppAsk />
 
       {/* Phone's bottom bar: five places, the stamp button raised in the middle */}
       {!onlyStamps && (

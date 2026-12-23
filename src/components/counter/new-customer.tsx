@@ -9,17 +9,22 @@ import type { Locale } from "@/lib/types";
 export function NewCustomer({
   locale,
   stamps,
+  askStamp = false,
   onAdd,
 }: {
   locale: Locale;
   /** The button also stamps */
   stamps: boolean;
+  /** Lets the person leave the first stamp out, for customers written down later */
+  askStamp?: boolean;
   /** Answers an error code, or null when it went through */
-  onAdd: (phone: string, name: string) => Promise<string | null>;
+  onAdd: (phone: string, name: string, stamp: boolean) => Promise<string | null>;
 }) {
   const ar = locale === "ar";
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
+  const [first, setFirst] = useState(true);
+  const stamping = stamps && first;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +38,7 @@ export function NewCustomer({
     }
     setBusy(true);
     setError(null);
-    const code = await onAdd(clean, name);
+    const code = await onAdd(clean, name, stamping);
     setBusy(false);
     if (code) setError(counterError(code, locale));
   };
@@ -69,13 +74,19 @@ export function NewCustomer({
           className="field-input h-14 w-full px-4 text-lg font-bold"
         />
       </label>
+      {stamps && askStamp && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] font-bold text-[var(--ink)]">
+          <input type="checkbox" checked={first} onChange={(e) => setFirst(e.target.checked)} data-testid="new-first" className="h-5 w-5 shrink-0 accent-[var(--bg-dock)]" />
+          {ar ? "هو هنا دلوقتي، اختمله أول زيارة" : "They're here now, stamp the first visit"}
+        </label>
+      )}
       {error && (
         <p role="alert" style={{ color: "var(--danger)" }} className="text-[15px] font-bold">
           {error}
         </p>
       )}
       <button type="submit" disabled={busy || !phone.trim()} data-testid="new-submit" className="btn-primary !mt-5 min-h-[60px] w-full text-lg">
-        {busy ? (ar ? "بيتسجّل…" : "Saving…") : stamps ? (ar ? "سجّل واختم" : "Add and stamp") : ar ? "سجّل" : "Add"}
+        {busy ? (ar ? "بيتسجّل…" : "Saving…") : stamping ? (ar ? "سجّل واختم" : "Add and stamp") : ar ? "سجّل" : "Add"}
       </button>
     </form>
   );

@@ -48,6 +48,23 @@ export function formatDayTime(iso: string, locale: Locale) {
   return `${formatDayLabel(iso, locale)} ${formatTime(iso, locale)}`;
 }
 
+/** 2, 3 to 10, 11 and more: "يومين", "3 أيام", "12 يوم" */
+function dayWord(n: number) {
+  return n === 1 ? "يوم" : n === 2 ? "يومين" : n <= 10 ? `${n} أيام` : `${n} يوم`;
+}
+
+/** How long ago, by Cairo days: "النهارده" / "امبارح" / "من 3 أيام" / "من 4 شهور" */
+export function describeAgo(iso: string, locale: Locale) {
+  const ar = locale === "ar";
+  const days = Math.round((Date.parse(cairoDay(new Date())) - Date.parse(cairoDay(iso))) / 86_400_000);
+  if (days <= 0) return ar ? "النهارده" : "Today";
+  if (days === 1) return ar ? "امبارح" : "Yesterday";
+  if (days < 60) return ar ? `من ${dayWord(days)}` : `${days} days ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return ar ? (months === 2 ? "من شهرين" : months <= 10 ? `من ${months} شهور` : `من ${months} شهر`) : `${months} months ago`;
+  return ar ? "من أكتر من سنة" : "Over a year ago";
+}
+
 /** "كل يوم" / "كل أسبوع" / "كل 3 أيام" */
 export function describeGap(days: number | null, locale: Locale) {
   if (days == null) return "";
@@ -57,8 +74,7 @@ export function describeGap(days: number | null, locale: Locale) {
   if (n === 7) return ar ? "كل أسبوع" : "every week";
   if (n === 14) return ar ? "كل أسبوعين" : "every 2 weeks";
   if (n >= 28 && n <= 31) return ar ? "كل شهر" : "every month";
-  if (n === 2) return ar ? "كل يومين" : "every 2 days";
-  return ar ? `كل ${n} أيام` : `every ${n} days`;
+  return ar ? `كل ${dayWord(n)}` : `every ${n} days`;
 }
 
 /** "متأخر ساعتين" / "متأخر 3 أيام" since an expected moment */
@@ -68,10 +84,10 @@ export function describeLateness(expectedIso: string, locale: Locale) {
   if (mins < 60) return ar ? `متأخر ${mins} دقيقة` : `${mins} min late`;
   const hours = Math.round(mins / 60);
   if (hours < 24) {
-    if (ar) return hours === 1 ? "متأخر ساعة" : hours === 2 ? "متأخر ساعتين" : `متأخر ${hours} ساعات`;
+    if (ar) return hours === 1 ? "متأخر ساعة" : hours === 2 ? "متأخر ساعتين" : hours <= 10 ? `متأخر ${hours} ساعات` : `متأخر ${hours} ساعة`;
     return `${hours} h late`;
   }
   const days = Math.round(hours / 24);
-  if (ar) return days === 1 ? "متأخر يوم" : days === 2 ? "متأخر يومين" : `متأخر ${days} أيام`;
+  if (ar) return `متأخر ${dayWord(days)}`;
   return `${days} days late`;
 }

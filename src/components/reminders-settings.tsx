@@ -8,6 +8,7 @@ import { useAppState } from "@/lib/design-context";
 import { renderReminderTemplate } from "@/lib/domain";
 import { IndustryEmblem } from "./industry-icons";
 import { NumberField } from "./number-field";
+import { describeAgo } from "@/lib/time-format";
 import { WhatsAppReminderButton } from "./whatsapp-reminder-button";
 import { ActivityLog } from "./activity-log";
 import { LateRegulars } from "./late-regulars";
@@ -399,7 +400,7 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
                           </span>
                         </p>
                         <p style={{ color: "var(--ink-muted)" }} className="text-xs font-medium">
-                          {t.dashboard.daysAgo.replace("{n}", String(card.daysSinceLastVisit))}
+                          {describeAgo(card.lastVisitAt, locale)}
                           {card.reminderLearned &&
                             (isRtl ? " · متأخر عن عادته" : " · late for their routine")}
                         </p>

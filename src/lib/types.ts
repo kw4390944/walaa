@@ -295,6 +295,12 @@ export interface ActivityEvent {
     services?: { id: string; name: string; qty: number; stamps: number; price?: number | null }[];
     gift?: { id: string; title: string; cost: number };
   } | null;
+  /** The gift taken, with the name it had when it was earned */
+  giftTitle?: string | null;
+  giftTitleAr?: string | null;
+  /** Undone: when and by whom */
+  reversedAt?: string | null;
+  reversedByName?: string | null;
   /** Notification sent because of this stamp */
   notification?: {
     kind: string;

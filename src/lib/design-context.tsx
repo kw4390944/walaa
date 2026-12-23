@@ -113,15 +113,10 @@ interface AppStateContextValue {
   flushBusinessSaves: () => Promise<boolean>;
   /** Patch one card from a server answer (e.g. a customer claimed the live QR). */
   applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) => void;
-  /** Big shops (> 300 clients) only hold a page of clients; lists then search the server. */
-  cardsPaged: boolean;
-  cardsTotal: number;
   /** Server-side totals (live shops). Null in demo mode: count from `cards`. */
   workspaceTotals: WorkspaceTotals | null;
   /** Live shops: card ids due for a reminder, from the server. Null in demo mode. */
   dueCardIds: string[] | null;
-  /** Server search (name / phone / stamp code); found cards are merged into `cards`. */
-  searchCards: (query: string, offset: number) => Promise<{ ids: string[]; total: number } | null>;
   /** Take in a card exactly as the server answered it (after a stamp, a gift, an undo). */
   applyServerCard: (row: Record<string, unknown>, visited?: boolean) => void;
   /** Owner sent a WhatsApp reminder by hand. */
@@ -183,15 +178,6 @@ interface AppStateContextValue {
   }) =>
     | { ok: true; card: LoyaltyCardRecord; businessSlug: string }
     | { ok: false; code: "INVALID_PHONE" | "EXISTING_NEEDS_RECOVERY" };
-  addCustomerManuallyDemo: (input: {
-    businessId: string;
-    rawPhone: string;
-    fullName?: string;
-    grantFirstStamp?: boolean;
-  }) =>
-    | { ok: true; card: LoyaltyCardRecord }
-    | { ok: false; code: "INVALID_PHONE" | "ALREADY_EXISTS" };
-  deleteCustomerCardDemo: (cardId: string) => void;
   /** Effective features (plan allows AND owner switched on) */
   features: FeatureFlags;
   /** The shop's plan, with what it allows */
@@ -220,7 +206,7 @@ export interface WorkspaceTotals {
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 /** Map one card row from the server (walaa_card_json) to the app's records. */
-function mapServerCard(row: Record<string, unknown>, inactivityDays: number) {
+export function mapServerCard(row: Record<string, unknown>, inactivityDays: number) {
   const cid = String(row.customerId);
   const phoneE164 = String(row.phoneE164 || "");
   const customer: CustomerProfile = {
@@ -316,8 +302,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [planInfo, setPlanInfo] = useState<PlanInfo | null>(null);
   const [demoTeam, setDemoTeam] = useState<TeamMember[]>([]);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [cardsPaged, setCardsPaged] = useState(false);
-  const [cardsTotal, setCardsTotal] = useState(0);
   const [workspaceTotals, setWorkspaceTotals] = useState<WorkspaceTotals | null>(null);
   const [dueCardIds, setDueCardIds] = useState<string[] | null>(null);
   const pendingPatchRef = useRef<Record<string, unknown>>({});
@@ -587,8 +571,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         // Keep the server's order (most recent first); due-only rows go last
         setCards([...cardById.values()]);
         setDueCardIds(rawDue.map((r) => String(r.id)));
-        setCardsPaged(Boolean(data.cardsPaged));
-        setCardsTotal(Number(data.cardsTotal ?? rawCards.length));
         const tot = (data.totals ?? null) as Record<string, unknown> | null;
         setWorkspaceTotals(
           tot
@@ -655,8 +637,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setCustomers([]);
       setCards([]);
       setNotificationLogs([]);
-      setCardsPaged(false);
-      setCardsTotal(0);
       setWorkspaceTotals(null);
       setDueCardIds(null);
     }
@@ -996,125 +976,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, card: newCard, businessSlug: business.slug };
   };
 
-  const addCustomerManuallyDemo: AppStateContextValue["addCustomerManuallyDemo"] = ({
-    businessId,
-    rawPhone,
-    fullName,
-    grantFirstStamp = true,
-  }) => {
-    const normalized = normalizeEgyptPhone(rawPhone);
-    if (!normalized) {
-      return { ok: false, code: "INVALID_PHONE" };
-    }
-
-    const business = businesses.find((b) => b.id === businessId) ?? businesses[0];
-    const existingCustomer = customers.find((c) => c.phoneE164 === normalized);
-    const cleanName = fullName?.trim().slice(0, 50) || null;
-
-    if (existingCustomer) {
-      const existingCard = cards.find(
-        (c) => c.customerId === existingCustomer.id && c.businessId === business.id,
-      );
-      if (existingCard) {
-        return { ok: false, code: "ALREADY_EXISTS" };
-      }
-      const newCard: LoyaltyCardRecord = {
-        id: uniqueId("card"),
-        businessId: business.id,
-        customerId: existingCustomer.id,
-        qrToken: generateOpaqueQrToken(),
-        currentStamps: grantFirstStamp ? 1 : 0,
-        rewardsAvailable: 0,
-        totalRewardsRedeemed: 0,
-        totalVisits: grantFirstStamp ? 1 : 0,
-        lastVisitAt: new Date().toISOString(),
-        notificationsEnabled: true,
-        reminderStatus: "scheduled",
-        daysSinceLastVisit: 0,
-      };
-      setCards((prev) => [newCard, ...prev]);
-      const sb = getBrowserSupabase();
-      if (sb && isOwnerAuthenticated) {
-        void sb
-          .rpc("owner_add_customer", {
-            p_phone_e164: normalized,
-            p_full_name: cleanName,
-            p_grant_first_stamp: grantFirstStamp,
-          })
-          .then(({ data, error }) => {
-            if (error || !data?.ok) {
-              reportError(
-                data?.code === "ALREADY_EXISTS" ? "العميل ده مسجل بالفعل في محلك" : "ماقدرناش نضيف العميل — جرب تاني",
-                data?.code === "ALREADY_EXISTS" ? "This client is already registered at your shop" : "Couldn't add the client — please try again",
-              );
-            }
-            void syncFromSupabase();
-          });
-      }
-      return { ok: true, card: newCard };
-    }
-
-    const customerId = uniqueId("cust");
-    const newCustomer: CustomerProfile = {
-      id: customerId,
-      phoneE164: normalized,
-      phoneDisplay: formatPhoneLocal(normalized),
-      fullName: cleanName,
-      fullNameAr: cleanName,
-      globalPushEnabled: true,
-    };
-
-    const newCard: LoyaltyCardRecord = {
-      id: uniqueId("card"),
-      businessId: business.id,
-      customerId,
-      qrToken: generateOpaqueQrToken(),
-      currentStamps: grantFirstStamp ? 1 : 0,
-      rewardsAvailable: 0,
-      totalRewardsRedeemed: 0,
-      totalVisits: grantFirstStamp ? 1 : 0,
-      lastVisitAt: new Date().toISOString(),
-      notificationsEnabled: true,
-      reminderStatus: "scheduled",
-      daysSinceLastVisit: 0,
-    };
-
-    setCustomers((prev) => [newCustomer, ...prev]);
-    setCards((prev) => [newCard, ...prev]);
-    const sb = getBrowserSupabase();
-    if (sb && isOwnerAuthenticated) {
-      void sb
-        .rpc("owner_add_customer", {
-          p_phone_e164: normalized,
-          p_full_name: cleanName,
-          p_grant_first_stamp: grantFirstStamp,
-        })
-        .then(({ data, error }) => {
-          if (error || !data?.ok) {
-            reportError(
-              data?.code === "ALREADY_EXISTS" ? "العميل ده مسجل بالفعل في محلك" : "ماقدرناش نضيف العميل — جرب تاني",
-              data?.code === "ALREADY_EXISTS" ? "This client is already registered at your shop" : "Couldn't add the client — please try again",
-            );
-          }
-          void syncFromSupabase();
-        });
-    }
-    return { ok: true, card: newCard };
-  };
-
-  const deleteCustomerCardDemo = (cardId: string) => {
-    setCards((prev) => prev.filter((c) => c.id !== cardId));
-    const sb = getBrowserSupabase();
-    if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
-      void sb.rpc("owner_delete_card", { p_card_id: cardId }).then(({ data, error }) => {
-        if (error || !data?.ok) {
-          reportError("ماقدرناش نحذف العميل — جرب تاني", "Couldn't delete the client — please try again");
-          void syncFromSupabase();
-        }
-      });
-    }
-  };
-
   const toggleCardNotifications = (cardId: string) => {
     setCards((prev) =>
       prev.map((c) =>
@@ -1184,22 +1045,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return mapped.map((m) => m.card.id);
     },
     [activeBusiness?.inactivityDays],
-  );
-
-  const searchCards = useCallback<AppStateContextValue["searchCards"]>(
-    async (query, offset) => {
-      const sb = getBrowserSupabase();
-      if (!sb || !isOwnerAuthenticated) return null;
-      const { data, error } = await sb.rpc("owner_search_cards", {
-        p_query: query,
-        p_offset: offset,
-        p_limit: 50,
-      });
-      if (error || !data) return null;
-      const ids = mergeServerCards(Array.isArray(data.cards) ? data.cards : []);
-      return { ids, total: Number(data.total ?? ids.length) };
-    },
-    [isOwnerAuthenticated, mergeServerCards],
   );
 
   /** A card as the server sees it after something happened at the counter */
@@ -1607,11 +1452,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         flushBusinessSaves,
         applyCardUpdate: (cardId: string, patch: Partial<LoyaltyCardRecord>) =>
           setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, ...patch } : c))),
-        cardsPaged,
-        cardsTotal,
         workspaceTotals,
         dueCardIds,
-        searchCards,
         applyServerCard,
         markWhatsappReminded,
         deleteRecentCustomers,
@@ -1632,8 +1474,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         revokeOwnerAccessDemo,
         redeemAccessCodeDemo,
         enrollCustomerDemo,
-        addCustomerManuallyDemo,
-        deleteCustomerCardDemo,
         features,
         planInfo,
         switches,

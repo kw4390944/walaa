@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { Check, Clock, Gift, Sparkles } from "lucide-react";
 import { WhatsAppReminderButton } from "@/components/whatsapp-reminder-button";
 import { useAppState } from "@/lib/design-context";
@@ -12,7 +13,7 @@ type Kind = "gift" | "almost" | "late";
 
 /** Who is worth a WhatsApp message today: a gift waiting, one step from it, or late. */
 export function NeedsYou({ data }: { data: OverviewData }) {
-  const { locale, cards, customers, activeBusiness } = useAppState();
+  const { locale, cards, customers, activeBusiness, can } = useAppState();
   const ar = locale === "ar";
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Kind | null>(null);
@@ -74,7 +75,13 @@ export function NeedsYou({ data }: { data: OverviewData }) {
                   return (
                     <li key={card.id} className="flex min-h-[60px] items-center justify-between gap-3 py-2">
                       <div className="min-w-0">
-                        <p className="truncate text-base font-bold text-[var(--ink)]">{name}</p>
+                        {can("view_customers") ? (
+                          <Link href={`/dashboard/customers/${card.id}`} className="block truncate py-1 text-base font-bold text-[var(--ink)]">
+                            {name}
+                          </Link>
+                        ) : (
+                          <p className="truncate text-base font-bold text-[var(--ink)]">{name}</p>
+                        )}
                         {late && <p className="truncate text-xs font-semibold text-[var(--ink-muted)]">{describeLateness(late, locale)}</p>}
                       </div>
                       {sent.has(card.id) ? (
