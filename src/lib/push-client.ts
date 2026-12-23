@@ -1,5 +1,6 @@
 "use client";
 
+import { callRpc } from "@/lib/api/client";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { isRunningStandalone } from "@/lib/use-install";
 
@@ -58,8 +59,10 @@ export async function hasDeviceSubscription(): Promise<boolean> {
   return Boolean(sub);
 }
 
-/** Ask permission, subscribe this device and save it against the customer's card. */
-export async function subscribeCardToPush(cardQrToken: string, lang: "ar" | "en"): Promise<PushResult> {
+type DeviceKeys = { endpoint: string; p256dh: string; auth: string };
+
+/** Ask permission and subscribe this device. The keys, or why it can't be done. */
+async function subscribeDevice(): Promise<DeviceKeys | Exclude<PushResult, "ok">> {
   if (!isPushConfigured()) return "not-configured";
   if (pushNeedsInstall()) return "needs-install";
   if (!isPushSupported()) return "unsupported";
@@ -80,13 +83,25 @@ export async function subscribeCardToPush(cardQrToken: string, lang: "ar" | "en"
       });
     }
     const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return "error";
+    return { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth };
+  } catch {
+    return "error";
+  }
+}
+
+/** Ask permission, subscribe this device and save it against the customer's card. */
+export async function subscribeCardToPush(cardQrToken: string, lang: "ar" | "en"): Promise<PushResult> {
+  const device = await subscribeDevice();
+  if (typeof device === "string") return device;
+  try {
     const sb = getBrowserSupabase();
-    if (!sb || !json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return "error";
+    if (!sb) return "error";
     const { data, error } = await sb.rpc("public_save_push_subscription", {
       p_card_qr_token: cardQrToken,
-      p_endpoint: json.endpoint,
-      p_p256dh: json.keys.p256dh,
-      p_auth: json.keys.auth,
+      p_endpoint: device.endpoint,
+      p_p256dh: device.p256dh,
+      p_auth: device.auth,
       p_lang: lang,
       p_user_agent: navigator.userAgent.slice(0, 300),
     });
@@ -107,6 +122,35 @@ export async function unsubscribeCardFromPush(cardQrToken: string): Promise<bool
     p_endpoint: sub?.endpoint ?? "",
   });
   return !error && Boolean((data as { ok?: boolean } | null)?.ok);
+}
+
+/** This device's address for alerts, when it has one */
+async function deviceEndpoint(): Promise<string | null> {
+  if (!isPushSupported() || Notification.permission !== "granted") return null;
+  const reg = await getRegistration();
+  return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+}
+
+/** The admin's own alerts. They share the device's subscription with a card saved on it, so turning them off leaves that alone. */
+export async function subscribeAdminToPush(lang: "ar" | "en"): Promise<PushResult> {
+  const device = await subscribeDevice();
+  if (typeof device === "string") return device;
+  const res = await callRpc("admin_save_device", { p_endpoint: device.endpoint, p_p256dh: device.p256dh, p_auth: device.auth, p_lang: lang });
+  if (res.ok) flushPushQueue();
+  return res.ok ? "ok" : "error";
+}
+
+/** Null when it couldn't be checked */
+export async function adminHasPush(): Promise<boolean | null> {
+  const endpoint = await deviceEndpoint();
+  if (!endpoint) return false;
+  const res = await callRpc<{ on: boolean }>("admin_has_device", { p_endpoint: endpoint });
+  return res.ok ? res.data.on : null;
+}
+
+export async function unsubscribeAdminFromPush(): Promise<boolean> {
+  const endpoint = await deviceEndpoint();
+  return !endpoint || (await callRpc("admin_remove_device", { p_endpoint: endpoint })).ok;
 }
 
 /** Ask the server to send queued notifications now (after a stamp). Fire and forget. */

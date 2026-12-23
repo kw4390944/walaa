@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isKnownCode } from "./error-text";
 import { reportError } from "./report-error";
+import { currentView, viewFetch } from "./shop-view";
 
 let browserClient: SupabaseClient | null = null;
 
@@ -17,9 +18,10 @@ export function isSupabaseConfigured(): boolean {
  * (ACCESS_REQUIRED and the like) is a real fault, so it is reported.
  */
 const watchedFetch: typeof fetch = async (input, init) => {
-  const res = await fetch(input, init);
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const view = currentView();
+  const res = view ? await viewFetch(view, url, init) : await fetch(input, init);
   if (res.status >= 400) {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const name = /\/rest\/v1\/rpc\/(\w+)/.exec(url)?.[1];
     if (name && name !== "public_report_error") {
       void res

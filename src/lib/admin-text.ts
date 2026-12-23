@@ -1,4 +1,4 @@
-import type { AdminShop, LogEntry, PayMethod, Payment, PayStatus, ShopStatus } from "./api/admin";
+import type { AdminShop, LogEntry, PayMethod, Payment, PayStatus, ShopStatus, Stage, StoryEvent } from "./api/admin";
 import { FEATURE_LABELS } from "./catalog";
 import { normalizeEgyptPhone } from "./domain";
 import { daysLeft } from "./subscription";
@@ -13,6 +13,15 @@ export const STATUS: Record<ShopStatus, Pair & { ink: string; soft: string }> = 
   expired: { ar: "منتهي", en: "Ended", ink: "var(--danger)", soft: "var(--danger-soft)" },
   suspended: { ar: "موقوف", en: "Stopped", ink: "var(--ink-secondary)", soft: "var(--bg-hover)" },
   new: { ar: "جديد", en: "New", ink: "var(--tile-lavender-ink)", soft: "var(--tile-lavender)" },
+};
+
+/** The five steps of following somebody up, in order */
+export const STAGES: Record<Stage, Pair> = {
+  new: { ar: "جديد", en: "New" },
+  contacted: { ar: "كلّمته", en: "Contacted" },
+  waiting: { ar: "مستني رد", en: "Waiting" },
+  subscribed: { ar: "اشترك", en: "Subscribed" },
+  not_interested: { ar: "مش مهتم", en: "Not interested" },
 };
 
 export const METHODS: Record<PayMethod, Pair> = {
@@ -41,6 +50,18 @@ export function day(iso: string, ar: boolean): string {
   return new Date(iso).toLocaleDateString(ar ? "ar-EG-u-nu-latn" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" });
 }
 
+export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** A day to call somebody: "النهارده", "بكره", "الخميس 25 ديسمبر", or how late it is */
+export function followDay(date: string, ar: boolean, today = cairoDay(new Date())): string {
+  const n = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  if (n === 0) return ar ? "النهارده" : "Today";
+  if (n === 1) return ar ? "بكره" : "Tomorrow";
+  if (n === -1) return ar ? "كان امبارح" : "Was yesterday";
+  if (n < 0) return ar ? `فات عليه ${dayCount(-n, ar)}` : `${dayCount(-n, ar)} late`;
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString(ar ? "ar-EG-u-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+}
+
 /** "2027-01" → "يناير" */
 export const monthName = (month: string, ar: boolean) =>
   new Date(`${month}-15T12:00:00Z`).toLocaleDateString(ar ? "ar-EG" : "en-GB", { month: "long", timeZone: "UTC" });
@@ -48,6 +69,11 @@ export const monthName = (month: string, ar: boolean) =>
 export function dayCount(n: number, ar: boolean): string {
   if (!ar) return n === 1 ? "1 day" : `${n} days`;
   return n === 1 ? "يوم" : n === 2 ? "يومين" : n % 100 >= 3 && n % 100 <= 10 ? `${n} أيام` : `${n} يوم`;
+}
+
+export function shopCount(n: number, ar: boolean): string {
+  if (!ar) return n === 1 ? "1 shop" : `${n} shops`;
+  return n === 1 ? "محل واحد" : n === 2 ? "محلين" : n % 100 >= 3 && n % 100 <= 10 ? `${n} محلات` : `${n} محل`;
 }
 
 export function monthCount(n: number, ar: boolean): string {
@@ -79,6 +105,9 @@ export function standing(s: AdminShop, ar: boolean): string {
     }
   }
 }
+
+/** The day the admin chose to call this shop has come */
+export const isDue = (s: Pick<AdminShop, "followUpOn">, today = cairoDay(new Date())) => Boolean(s.followUpOn && s.followUpOn <= today);
 
 /** Who to talk to now: new, ending or ended shops, without the ones already called or not continuing */
 export function needsFollowUp(s: AdminShop, today = cairoDay(new Date())): boolean {
@@ -119,6 +148,9 @@ export function matchesSearch(s: AdminShop, query: string): boolean {
   return number.length >= 3 && !/[^\d\s+()-]/.test(q) && digits(s.phoneWa ?? "").replace(/\D/g, "").includes(number);
 }
 
+/** The digits of a sign-in code, however they were typed */
+export const readCode = (text: string) => digits(text).replace(/\D/g, "").slice(0, 6);
+
 export function readAmount(text: string): number | null {
   const clean = digits(text).replace(/[,\s٬]/g, "").replace("٫", ".");
   const n = Number(clean);
@@ -129,6 +161,8 @@ export function waLink(phone: string, text: string): string {
   const local = normalizeEgyptPhone(phone);
   return `https://wa.me/${(local ?? digits(phone)).replace(/\D/g, "").replace(/^0+/, "")}?text=${encodeURIComponent(text)}`;
 }
+
+export const helloText = (ar: boolean) => (ar ? "صباح الخير\nمعاك تاني." : "Good morning\nThis is Tany.");
 
 /** The message after a renewal, for the owner's WhatsApp. Nothing about money when it was free. */
 export function receiptText(p: Payment, ar: boolean): string {
@@ -181,6 +215,11 @@ export function adminError(code: string, ar: boolean): string {
     INVALID_EMAIL: { ar: "الإيميل مش مظبوط", en: "That email isn't right" },
     EMAIL_TAKEN: { ar: "الإيميل ده عليه حساب", en: "This email already has an account" },
     NAME_REQUIRED: { ar: "اكتب اسم المحل", en: "Enter the shop's name" },
+    PHONE_EXISTS: { ar: "الرقم ده عندك في القايمة", en: "This number is already on the list" },
+    NOTE_REQUIRED: { ar: "اكتب الملاحظة", en: "Write the note" },
+    MESSAGE_REQUIRED: { ar: "اكتب الرسالة", en: "Write the message" },
+    BAD_CODE: { ar: "الكود غلط، اكتب اللي ظاهر دلوقتي", en: "Wrong code, enter the one showing now" },
+    TOO_MANY: { ar: "حاولت كتير، استنى شوية", en: "Too many tries, wait a little" },
     INVALID_PHONE: { ar: "رقم الموبايل مش مظبوط", en: "That number isn't right" },
   };
   return text[code]?.[ar ? "ar" : "en"] ?? (ar ? "ماتمش، جرّب تاني" : "That didn't work, try again");
@@ -222,8 +261,47 @@ export function logText(e: LogEntry, ar: boolean): { title: string; more: string
     case "note":
       return d.kind === "note" ? { title: ar ? "كتبت ملاحظة" : "Wrote a note", more: "" } : { title: ar ? "كلّمته" : "Contacted them", more: "" };
     case "contact":
-      return { title: d.stage === "not_interested" ? (ar ? "مش هيكمّل" : "Not continuing") : ar ? "عدّلت المتابعة" : "Changed the follow-up", more: "" };
+      if (d.created) return { title: ar ? "ضفت حد مهتم" : "Added someone interested", more: "" };
+      if (d.followUpOn) return { title: ar ? "هتكلّمه يوم" : "To call on", more: day(String(d.followUpOn), ar) };
+      if (d.stage) return { title: d.stage === "not_interested" ? (ar ? "مش هيكمّل" : "Not continuing") : ar ? "غيّرت المرحلة" : "Changed the step", more: STAGES[d.stage as Stage]?.[ar ? "ar" : "en"] ?? "" };
+      return { title: ar ? "عدّلت المتابعة" : "Changed the follow-up", more: "" };
+    case "contact_deleted":
+      return { title: ar ? "مسحت من المتابعة" : "Deleted from follow-up", more: "" };
+    case "view":
+      return { title: ar ? "فتحت لوحة المحل" : "Looked at the dashboard", more: "" };
+    case "announcement":
+      return { title: ar ? "بعت رسالة لكل المحلات" : "Sent a message to every shop", more: String(d.body ?? "") };
+    case "announcement_ended":
+      return { title: ar ? "شلت رسالة المحلات" : "Took down a message", more: "" };
     default:
       return { title: ar ? "تعديل" : "A change", more: "" };
   }
+}
+
+/** One line in the story of a shop or a person */
+export function eventText(e: StoryEvent, ar: boolean): { title: string; more: string } {
+  switch (e.type) {
+    case "note":
+      return { title: ar ? "ملاحظة" : "Note", more: e.text ?? "" };
+    case "call":
+      return { title: ar ? "كلّمته" : "Called", more: e.text ?? "" };
+    case "whatsapp":
+      return { title: ar ? "كلّمته واتساب" : "Wrote on WhatsApp", more: e.text ?? "" };
+    case "signup":
+      return { title: ar ? "سجّل في تاني" : "Signed up", more: "" };
+    default:
+      return logText({ id: e.id, at: e.at, action: e.type, ownerId: null, subject: null, detail: e.detail }, ar);
+  }
+}
+
+/** Which part of the app a fault was in */
+export function areaText(area: string | null, ar: boolean): string {
+  const text: Record<string, Pair> = {
+    admin: { ar: "الإدارة", en: "Admin" },
+    owner: { ar: "لوحة المحل", en: "Shop dashboard" },
+    staff: { ar: "صفحة الموظف", en: "Staff page" },
+    customer: { ar: "صفحة الزبون", en: "Customer page" },
+    landing: { ar: "صفحة الإعلان", en: "Landing page" },
+  };
+  return text[area ?? ""]?.[ar ? "ar" : "en"] ?? (ar ? "السيستم" : "System");
 }

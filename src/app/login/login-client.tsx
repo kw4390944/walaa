@@ -24,6 +24,7 @@ import { cardPath, getLastCard } from "@/lib/card-storage";
 import { endDateLabel } from "@/lib/subscription";
 import { CATEGORY_PRESETS } from "@/lib/domain";
 import { springs } from "@/lib/motion";
+import { flushPushQueue } from "@/lib/push-client";
 import { getBrowserSupabase } from "@/lib/supabase-live";
 import { useAppState } from "@/lib/design-context";
 import { IndustryEmblem } from "@/components/industry-icons";
@@ -312,6 +313,8 @@ export function LoginClient() {
         setError(alreadyRegistered);
         return;
       }
+      // The admin hears about the new shop now, not at the next round
+      flushPushQueue();
       if (signUpData.session) {
         await checkLiveAccessAndRoute();
       } else {

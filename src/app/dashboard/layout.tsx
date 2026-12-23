@@ -10,10 +10,13 @@ import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { BrandMark, BrandWordmark, ThemeToggle } from "@/components/brand-mark";
 import { IndustryEmblem } from "@/components/industry-icons";
+import { Announcements } from "@/components/shop/announcement";
+import { ViewBanner } from "@/components/shop/view-banner";
 import { RenewStrip } from "@/components/shop/subscription";
 import { WhatsAppAsk } from "@/components/shop/whatsapp-ask";
 import { GiftFirst } from "@/components/shop/gift-first";
 import { useDashboardNav } from "@/components/shop/use-nav";
+import { closeShopView, currentView, VIEW_ONLY_EVENT } from "@/lib/shop-view";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -63,6 +66,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       return;
     }
     if (!isOwnerAuthenticated || !hasActiveAccess) {
+      // Looking at a shop that can't be opened any more, or signed out meanwhile
+      if (currentView()) return closeShopView();
       router.replace("/login");
     }
   }, [isLiveSupabase, authReady, isAdminUser, isOwnerAuthenticated, hasActiveAccess, router]);
@@ -75,8 +80,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const first = allowed[0];
   useEffect(() => {
     if (isLiveSupabase && (!authReady || !hasActiveAccess)) return;
-    if (!allowedHere && first) router.replace(first);
-  }, [allowedHere, first, isLiveSupabase, authReady, hasActiveAccess, router]);
+    if (allowedHere || !first) return;
+    // The admin tapped "stamp" while only looking
+    if (currentView() && here === "/dashboard/stamp") window.dispatchEvent(new Event(VIEW_ONLY_EVENT));
+    router.replace(first);
+  }, [allowedHere, here, first, isLiveSupabase, authReady, hasActiveAccess, router]);
 
   if (isLiveSupabase && (!authReady || !isOwnerAuthenticated || !hasActiveAccess || isAdminUser || !activeBusiness)) {
     return (
@@ -99,13 +107,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // The pages listed under "More" light up its tab
   const barPath = rest.some((n) => n.href === pathname) ? "/dashboard/more" : here;
 
+  // The admin is looking at this shop: a strip on top, and "sign out" only goes back
+  const view = currentView();
   const signOut = () => {
+    if (view) return closeShopView();
     void signOutOwner().then(() => router.replace("/login"));
   };
   const signOutLabel = locale === "ar" ? "تسجيل خروج" : "Sign out";
   const shopName = locale === "ar" ? activeBusiness.nameAr : activeBusiness.name;
 
-  return (
+  const page = (
     <div
       style={{ paddingTop: "var(--safe-top)", ["--tabbar-space" as string]: onlyStamps ? "var(--safe-bottom)" : "calc(6rem + var(--safe-bottom))" }}
       className="min-h-dvh bg-[var(--bg-sheet)] pb-[var(--tabbar-space)] lg:pb-0"
@@ -248,6 +259,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <main className="w-full flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
             <div className="mx-auto w-full max-w-[1440px]">
               {pathname !== "/dashboard/stamp" && <RenewStrip />}
+              {pathname !== "/dashboard/stamp" && <Announcements />}
               {actionError && (
                 <div
                   role="alert"
@@ -327,6 +339,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </nav>
       )}
+    </div>
+  );
+  if (!view) return page;
+  return (
+    <div style={{ ["--page-top" as string]: "var(--safe-top)" }}>
+      <ViewBanner view={view} ar={locale === "ar"} />
+      <div style={{ ["--safe-top" as string]: "calc(var(--page-top) + 3rem)" }}>{page}</div>
     </div>
   );
 }

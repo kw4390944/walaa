@@ -2,10 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
 import { useAdmin } from "@/components/admin/admin-context";
-import { StatusPill, TILE, TILE_BUTTON } from "@/components/admin/ui";
-import { adminError, standing, waLink } from "@/lib/admin-text";
+import { StatusPill, TILE, TILE_BUTTON, WhatsAppRound } from "@/components/admin/ui";
+import { adminError, standing } from "@/lib/admin-text";
 import { deleteNote, markContacted, saveContact, type AdminShop } from "@/lib/api/admin";
 
 const SNOOZE_DAYS = 3;
@@ -52,15 +51,7 @@ export function FollowUp({ shop }: { shop: AdminShop }) {
         </Link>
         <StatusPill status={shop.status} ar={ar} />
         {shop.phoneWa && (
-          <a
-            href={waLink(shop.phoneWa, hello(shop, ar))}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={ar ? `واتساب ${shop.shopName}` : `WhatsApp ${shop.shopName}`}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-[#0B2214]"
-          >
-            <MessageCircle className="h-5 w-5" />
-          </a>
+          <WhatsAppRound phone={shop.phoneWa} text={hello(shop, ar)} name={shop.shopName} ar={ar} />
         )}
       </div>
       <div className="mt-3.5 grid grid-cols-3 gap-2">

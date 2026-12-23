@@ -60,6 +60,8 @@ export interface Payment {
 
 export interface AdminHome {
   shops: AdminShop[];
+  /** People without a shop whose day to call has come */
+  leads: Contact[];
   money: { month: number; payments: number; lastMonth: number; owed: number; unverified: number };
 }
 
@@ -72,11 +74,57 @@ export interface LogEntry {
   detail: Record<string, unknown>;
 }
 
+/** Somebody to follow up: a person who asked on WhatsApp, or a shop */
+export interface Contact {
+  id: string;
+  ownerId: string | null;
+  name: string | null;
+  shopName: string | null;
+  phone: string | null;
+  stage: Stage;
+  followUpOn: string | null;
+  snoozedUntil: string | null;
+  createdAt: string;
+  lastNote: string | null;
+  lastNoteAt: string | null;
+  lastContactAt: string | null;
+}
+
+/** One line of a shop's or a person's story */
+export interface StoryEvent {
+  id: string;
+  at: string;
+  type: string;
+  text: string | null;
+  detail: Record<string, unknown>;
+}
+
+export interface SystemState {
+  errorsToday: number;
+  errors: { id: string; source: string; area: string | null; message: string; detail: string | null; path: string | null; times: number; lastSeenAt: string; shopName: string | null }[];
+  push: { sentToday: number; failedToday: number; sentWeek: number; failedWeek: number; stuck: number };
+  /** When alerts last went through the sender; it runs every 15 minutes */
+  lastRunAt: string | null;
+  dbBytes: number;
+  dbLimitBytes: number;
+  log: LogEntry[];
+}
+
+export interface Announcement {
+  id: string;
+  body: string;
+  at: string;
+  live: boolean;
+  /** How many owners closed it */
+  closed: number;
+}
+
 export interface ShopDetails {
   shop: AdminShop;
   staffCount: number;
   lastLoginAt: string | null;
   payments: Payment[];
+  timeline: StoryEvent[];
   /** The one renewal that can be taken back */
   undoId: string | null;
 }
@@ -91,7 +139,8 @@ export interface AdminMoney {
 export const getAdminHome = () => callRpc<AdminHome>("admin_get_home");
 export const getAdminShop = (ownerId: string) => callRpc<ShopDetails>("admin_get_shop", { p_owner_id: ownerId });
 export const getAdminMoney = () => callRpc<AdminMoney>("admin_get_money");
-export const getAdminLog = () => callRpc<{ log: LogEntry[] }>("admin_get_system");
+export const getSystem = () => callRpc<SystemState>("admin_get_system");
+export const resolveError = (id: string, resolved: boolean) => callRpc("admin_resolve_error", { p_id: id, p_resolved: resolved });
 export const getReceipt = (grantId: string) => callRpc<{ image: string } | null>("admin_get_receipt", { p_grant_id: grantId });
 
 export interface RenewInput {
@@ -136,12 +185,18 @@ export const setEndDate = (ownerId: string, date: string) => callRpc<{ expiresAt
 export const suspendShop = (ownerId: string) => callRpc<{ daysKept: number }>("admin_suspend", { p_owner_id: ownerId });
 export const resumeShop = (ownerId: string) => callRpc<{ expiresAt: string }>("admin_resume", { p_owner_id: ownerId });
 
-type ContactState = { stage: Stage; followUpOn: string | null; snoozedUntil: string | null };
+export type ContactState = { stage: Stage; followUpOn: string | null; snoozedUntil: string | null };
 
 /** "I called them": out of the list for a few days */
 export const markContacted = (contactId: string, days: number) =>
   callRpc<{ noteId: string; before: ContactState }>("admin_add_note", { p_contact_id: contactId, p_kind: "call", p_body: null, p_snooze_days: days });
-export const saveContact = (contactId: string, patch: Partial<ContactState>) => callRpc("admin_save_contact", { p_id: contactId, p_patch: patch });
+export const saveContact = (contactId: string, patch: Partial<ContactState>) => callRpc<{ contact: Contact }>("admin_save_contact", { p_id: contactId, p_patch: patch });
+export const addContact = (c: { name: string; shopName: string; phone: string }) => callRpc<{ contact: Contact }>("admin_save_contact", { p_id: null, p_patch: c });
+export const deleteContact = (contactId: string) => callRpc("admin_delete_contact", { p_id: contactId });
+export const getContacts = () => callRpc<Contact[]>("admin_get_contacts");
+export const getNotes = (contactId: string) => callRpc<StoryEvent[]>("admin_get_notes", { p_contact_id: contactId });
+export const addNote = (contactId: string, kind: "note" | "call", body: string) =>
+  callRpc<{ noteId: string; before: ContactState }>("admin_add_note", { p_contact_id: contactId, p_kind: kind, p_body: body, p_snooze_days: null });
 export const deleteNote = (noteId: string) => callRpc("admin_delete_note", { p_id: noteId });
 
 export const getOffer = async (): Promise<RpcResult<AdminPlan>> => {
@@ -155,6 +210,13 @@ export const saveOffer = (p: AdminPlan) =>
   callRpc("admin_save_plan", { p_id: p.id, p_name: p.name, p_name_ar: p.nameAr, p_features: p.features, p_price: p.priceEgp });
 export const setShopFeature = (ownerId: string, key: FeatureKey, on: boolean) =>
   callRpc<{ features: FeatureFlags }>("admin_set_feature", { p_owner_id: ownerId, p_key: key, p_on: on });
+
+/** Checks that the shop's dashboard can be opened, and writes it in the log */
+export const allowShopView = (ownerId: string) => callRpc<{ shopName: string }>("admin_open_view", { p_owner_id: ownerId });
+
+export const getAnnouncements = () => callRpc<{ shops: number; items: Announcement[] }>("admin_list_announcements");
+export const sendAnnouncement = (body: string) => callRpc("admin_send_announcement", { p_body: body });
+export const endAnnouncement = (id: string) => callRpc("admin_end_announcement", { p_id: id });
 
 /** A one-time link the owner opens to choose a password */
 export const makePasswordLink = (ownerId: string) => callRpc<{ token: string; days: number }>("admin_create_invite", { p_owner_id: ownerId });

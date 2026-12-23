@@ -3,17 +3,21 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarClock, KeyRound, Mail, Pause, Phone, Play, Undo2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Eye, KeyRound, Mail, Pause, Phone, Play, Undo2 } from "lucide-react";
 import { useAdmin } from "@/components/admin/admin-context";
+import { Story, TalkBox } from "@/components/admin/follow-tools";
 import { LinkBox } from "@/components/admin/link-box";
 import { PaymentRow } from "@/components/admin/payment-row";
 import { Label, Loading, LoadFailed, Problem, StatusPill, TILE, TILE_BUTTON, WhatsAppLink } from "@/components/admin/ui";
 import { Sheet } from "@/components/counter/sheet";
 import { IndustryEmblem } from "@/components/industry-icons";
-import { activeText, adminError, day, dayCount, lengthOf, standing, waLink } from "@/lib/admin-text";
-import { getAdminShop, makePasswordLink, resumeShop, setEndDate, suspendShop, undoRenewal, type ShopDetails } from "@/lib/api/admin";
+import { activeText, adminError, day, dayCount, lengthOf, methodLabel, standing, waLink } from "@/lib/admin-text";
+import { allowShopView, getAdminShop, makePasswordLink, resumeShop, setEndDate, suspendShop, undoRenewal, type ShopDetails } from "@/lib/api/admin";
+import { FEATURE_LABELS } from "@/lib/catalog";
 import { formatPhoneLocal, normalizeEgyptPhone } from "@/lib/domain";
+import { openShopView } from "@/lib/shop-view";
 import { cairoDay, describeAgo } from "@/lib/time-format";
+import type { FeatureKey } from "@/lib/types";
 
 type Box = "stop" | "date" | "undo" | "password";
 
@@ -96,6 +100,18 @@ export default function AdminShopPage() {
     else setError(adminError(res.code, ar));
   };
 
+  const look = async () => {
+    if (busy) return;
+    setBusy(true);
+    const res = await allowShopView(id);
+    setBusy(false);
+    if (res.ok) openShopView({ ownerId: id, shopName: s.shopName });
+    else say(adminError(res.code, ar));
+  };
+  // What they are on: the last renewal's length and how it was paid
+  const plan = data.payments.find((p) => !p.undoneAt);
+  const has = (Object.keys(FEATURE_LABELS) as FeatureKey[]).filter((k) => s.features[k]).map((k) => FEATURE_LABELS[k][ar ? "ar" : "en"]);
+
   const phone = s.phoneWa ? normalizeEgyptPhone(s.phoneWa) : null;
   const small = `${TILE_BUTTON} min-h-12 px-3 text-[15px]`;
   const fact = (label: string, value: string, bad = false) => (
@@ -151,6 +167,12 @@ export default function AdminShopPage() {
             {ar ? "ابعتله إنه شغّال" : "Tell them it's active"}
           </WhatsAppLink>
         )}
+        {running && (
+          <button type="button" disabled={busy} data-testid="shop-view" onClick={() => void look()} className={`${TILE_BUTTON} min-h-14 w-full text-base`}>
+            <Eye className="h-5 w-5" />
+            {ar ? "افتح لوحته (للفرجة بس)" : "See their dashboard (view only)"}
+          </button>
+        )}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {!stopped && s.status !== "new" && (
             <button type="button" data-testid="shop-date" onClick={() => open("date")} className={small}>
@@ -179,6 +201,21 @@ export default function AdminShopPage() {
         {fact(ar ? "الزباين" : "Customers", String(s.clientCount))}
         {fact(ar ? "الموظفين" : "Staff", String(data.staffCount))}
       </dl>
+
+      <div className={`${TILE} mt-3 px-5 py-4`} data-testid="shop-plan">
+        <p className="text-[13px] font-bold text-[var(--ink-muted)]">{ar ? "نوع الاشتراك" : "Subscription"}</p>
+        <p className="mt-0.5 text-base font-bold text-[var(--ink)]">{plan ? [lengthOf(plan.days, ar), plan.verified ? methodLabel(plan, ar) : ""].filter(Boolean).join(" · ") : ar ? "لسه مااشتركش" : "None yet"}</p>
+        {has.length > 0 && <p className="mt-0.5 text-[15px] font-semibold text-[var(--ink-secondary)]">{has.join(ar ? "، " : ", ")}</p>}
+      </div>
+
+      {s.contactId && (
+        <>
+          <h2 className="mb-3 mt-8 text-xl font-bold text-[var(--ink)]">{ar ? "المتابعة" : "Follow-up"}</h2>
+          <div className={`${TILE} p-5`}>
+            <TalkBox contactId={s.contactId} stage={s.stage ?? "new"} followUpOn={s.followUpOn} onChange={changed} />
+          </div>
+        </>
+      )}
 
       <h2 className="mb-3 mt-8 text-xl font-bold text-[var(--ink)]">{ar ? "الدفعات" : "Payments"}</h2>
       {data.payments.length ? (
@@ -216,6 +253,11 @@ export default function AdminShopPage() {
           <KeyRound className="h-4.5 w-4.5" />
           {ar ? "نسي كلمة المرور" : "Forgot the password"}
         </button>
+      </div>
+
+      <h2 className="mb-3 mt-8 text-xl font-bold text-[var(--ink)]">{ar ? "اللي حصل" : "What happened"}</h2>
+      <div className={`${TILE} px-5 py-1`}>
+        <Story events={data.timeline} onChange={changed} />
       </div>
 
       {box === "stop" &&

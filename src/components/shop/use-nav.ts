@@ -3,6 +3,7 @@
 import { Bell, ChartColumn, CreditCard, History, LayoutGrid, MapPinned, MoreHorizontal, QrCode, Sparkles, Store, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
+import { currentView } from "@/lib/shop-view";
 
 export interface NavItem {
   href: string;
@@ -27,7 +28,7 @@ export function useDashboardNav() {
 
   const home = item("/dashboard", t.dashboard.overview, ar ? "الرئيسية" : "Home", LayoutGrid, can("view_reports"));
   const customers = item("/dashboard/customers", ar ? "الزباين" : "Customers", ar ? "الزباين" : "Customers", Users, can("view_customers"));
-  const stamp = item("/dashboard/stamp", t.screens.staff, ar ? "ختم" : "Stamp", Sparkles, can("stamp") || can("redeem") || can("add_customers"));
+  const stamp = item("/dashboard/stamp", t.screens.staff, ar ? "ختم" : "Stamp", Sparkles, !currentView() && (can("stamp") || can("redeem") || can("add_customers")));
   const card = item("/dashboard/program", ar ? "الكارت" : "Card", ar ? "الكارت" : "Card", CreditCard, can("edit_settings"));
   const rest = [
     // The sample shop has no visits to count

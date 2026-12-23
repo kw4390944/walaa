@@ -2,7 +2,7 @@
 
 import React from "react";
 import { MessageCircle } from "lucide-react";
-import { STATUS } from "@/lib/admin-text";
+import { STATUS, waLink } from "@/lib/admin-text";
 import type { ShopStatus } from "@/lib/api/admin";
 
 export const TILE = "rounded-[var(--radius-tile)] bg-[var(--bg-subtle)]";
@@ -117,6 +117,20 @@ export function WhatsAppLink({ href, children, testId }: { href: string; childre
     >
       <MessageCircle className="h-5 w-5 shrink-0" />
       {children}
+    </a>
+  );
+}
+
+export function WhatsAppRound({ phone, text, name, ar }: { phone: string; text: string; name: string; ar: boolean }) {
+  return (
+    <a
+      href={waLink(phone, text)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={ar ? `واتساب ${name}` : `WhatsApp ${name}`}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-[#0B2214]"
+    >
+      <MessageCircle className="h-5 w-5" />
     </a>
   );
 }

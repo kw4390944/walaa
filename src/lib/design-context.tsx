@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { currentView, viewFetch } from "@/lib/shop-view";
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
 import { ALL_PERMISSIONS } from "./staff";
 import { ALL_FEATURES, parseFeatures, parseGifts, parseServices } from "./catalog";
@@ -1241,11 +1242,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const token = sb ? (await sb.auth.getSession()).data.session?.access_token : null;
     if (!token) return { ok: false as const, code: "NOT_AUTHENTICATED" };
     try {
-      const res = await fetch("/api/staff", {
+      const view = currentView();
+      const init: RequestInit = {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(body),
-      });
+      };
+      const res = await (view ? viewFetch(view, "/api/staff", init) : fetch("/api/staff", init));
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; member?: Record<string, unknown> };
       if (!res.ok || !json.ok) return { ok: false as const, code: json.code ?? "FAILED" };
       return { ok: true as const, member: json.member };

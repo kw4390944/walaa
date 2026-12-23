@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import webpush from "web-push";
+import { reportServerError } from "@/lib/report-error-server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,55 @@ interface QueuedMessage {
   subscriptions: QueuedSubscription[];
 }
 
+interface AdminAlert {
+  id: string;
+  tag: string;
+  title: string;
+  body: string;
+  titleEn: string;
+  bodyEn: string;
+  url: string;
+  devices: QueuedSubscription[] | null;
+}
+
+/** News for the admin's own phone: a shop signed up, a subscription is about to end. Never stops the customers' alerts. */
+async function sendAdminAlerts(db: ReturnType<typeof createAdminSupabaseClient>) {
+  const { data, error } = await db.rpc("service_admin_alerts");
+  if (error) {
+    await reportServerError(error, { source: "push", area: "admin", detail: "service_admin_alerts" });
+    return;
+  }
+  const alerts = (Array.isArray(data) ? data : []) as AdminAlert[];
+  if (!alerts.length) return;
+  const results = await Promise.all(
+    alerts.map(async (a) => {
+      const gone: string[] = [];
+      const errors: string[] = [];
+      let ok = false;
+      await Promise.all(
+        (a.devices ?? []).map(async (d) => {
+          const en = d.lang === "en";
+          try {
+            await webpush.sendNotification(
+              { endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
+              JSON.stringify({ title: en ? a.titleEn : a.title, body: en ? a.bodyEn : a.body, url: a.url, tag: a.tag }),
+              { TTL: 60 * 60 * 24, urgency: "normal" },
+            );
+            ok = true;
+          } catch (err) {
+            const code = (err as { statusCode?: number }).statusCode;
+            if (code === 404 || code === 410) gone.push(d.id);
+            errors.push(String(code ?? (err as Error).message ?? "error"));
+          }
+        }),
+      );
+      return { id: a.id, ok, error: errors.join(", ") || null, gone };
+    }),
+  );
+  const { error: doneError } = await db.rpc("service_admin_alerts_done", { p_results: results });
+  if (doneError) await reportServerError(doneError, { source: "push", area: "admin", detail: "service_admin_alerts_done" });
+}
+
 // Queueing reminders scans memberships: do it at most once a minute per server instance
 let lastEnqueueAt = 0;
 
@@ -47,6 +97,8 @@ async function flush() {
   webpush.setVapidDetails(subject, publicKey, privateKey);
   const db = createAdminSupabaseClient();
 
+  await sendAdminAlerts(db);
+
   let queued = 0;
   if (Date.now() - lastEnqueueAt > 60_000) {
     lastEnqueueAt = Date.now();
@@ -54,6 +106,7 @@ async function flush() {
       p_ignore_hour: false,
     });
     if (enqueueError) {
+      await reportServerError(enqueueError, { source: "push", area: "customer", detail: "push_enqueue_due_reminders" });
       return NextResponse.json({ ok: false, reason: enqueueError.message }, { status: 500 });
     }
     queued = Number(data ?? 0);
@@ -64,7 +117,10 @@ async function flush() {
   // A few batches per call keeps one request short
   for (let round = 0; round < 5; round++) {
     const { data, error } = await db.rpc("push_claim_batch", { p_limit: 100 });
-    if (error) return NextResponse.json({ ok: false, reason: error.message }, { status: 500 });
+    if (error) {
+      await reportServerError(error, { source: "push", area: "customer", detail: "push_claim_batch" });
+      return NextResponse.json({ ok: false, reason: error.message }, { status: 500 });
+    }
     const batch = (Array.isArray(data) ? data : []) as QueuedMessage[];
     if (batch.length === 0) break;
 
@@ -109,7 +165,12 @@ async function flush() {
       }),
     );
     sent += results.filter((r) => r.status === "sent").length;
-    failed += results.filter((r) => r.status === "failed").length;
+    const lost = results.filter((r) => r.status === "failed");
+    failed += lost.length;
+    // One phone that went away is normal; everybody at once is a fault
+    if (lost.length >= 3 && lost.length === results.length) {
+      await reportServerError(new Error("No alert in the batch was delivered"), { source: "push", area: "customer", detail: `${lost.length} · ${lost[0].error}` });
+    }
     await db.rpc("push_report_results", { p_results: results });
     if (batch.length < 100) break;
   }

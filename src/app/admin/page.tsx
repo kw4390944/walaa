@@ -1,17 +1,22 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAdmin } from "@/components/admin/admin-context";
+import { ContactSheet } from "@/components/admin/contact-sheet";
+import { DueRow } from "@/components/admin/due-row";
 import { FollowUp } from "@/components/admin/follow-up";
+import { Safety } from "@/components/admin/safety";
 import { Loading, LoadFailed, TILE } from "@/components/admin/ui";
-import { needsFollowUp, pounds } from "@/lib/admin-text";
+import { isDue, needsFollowUp, pounds } from "@/lib/admin-text";
+import type { Contact } from "@/lib/api/admin";
 import { describeAgo } from "@/lib/time-format";
 
 /** The day at a glance: money, shops, and who to talk to. Details live on the other pages. */
 export default function AdminHomePage() {
   const { ar, home, failed, reload } = useAdmin();
+  const [lead, setLead] = useState<Contact | null>(null);
   const Go = ar ? ChevronLeft : ChevronRight;
   if (!home) return failed ? <LoadFailed ar={ar} onRetry={() => void reload()} /> : <Loading />;
 
@@ -19,7 +24,12 @@ export default function AdminHomePage() {
   const running = shops.filter((s) => s.status === "active" || s.status === "ending");
   // The ones closest to stopping come first, then ended ones, then sign-ups
   const order = { ending: 0, new: 1, expired: 2, active: 3, suspended: 4 };
-  const follow = shops.filter((s) => needsFollowUp(s)).sort((a, b) => order[a.status] - order[b.status] || (a.accessExpiresAt ?? b.createdAt).localeCompare(b.accessExpiresAt ?? a.createdAt));
+  const follow = shops.filter((s) => needsFollowUp(s) && !isDue(s)).sort((a, b) => order[a.status] - order[b.status] || (a.accessExpiresAt ?? b.createdAt).localeCompare(b.accessExpiresAt ?? a.createdAt));
+  // The days the admin chose, the oldest first
+  const due = [
+    ...shops.flatMap((s) => (isDue(s) && s.contactId ? [{ contactId: s.contactId, ownerId: s.ownerId, title: s.shopName, name: s.ownerName, phone: s.phoneWa, followUpOn: s.followUpOn! }] : [])),
+    ...home.leads.map((c) => ({ contactId: c.id, ownerId: null, title: c.shopName || c.name || "", name: c.name, phone: c.phone, followUpOn: c.followUpOn!, onOpen: () => setLead(c) })),
+  ].sort((a, b) => a.followUpOn.localeCompare(b.followUpOn));
   const idle = shops.filter((s) => s.idle);
 
   const number = (href: string, label: string, value: string, more: string, testId: string) => (
@@ -42,6 +52,22 @@ export default function AdminHomePage() {
         {number("/admin/shops?f=active", ar ? "محلات شغّالة" : "Active shops", String(running.length), ar ? `من ${shops.length}` : `of ${shops.length}`, "home-running")}
         {number("/admin/money", ar ? "لسه ماتدفعش" : "Still owed", pounds(money.owed, ar), money.owed ? (ar ? "شوف مين" : "See who") : ar ? "محدش عليه" : "Nobody", "home-owed")}
       </section>
+
+      <Safety onlyMissing />
+
+      {due.length > 0 && (
+        <section data-testid="home-due">
+          <h2 className="mb-3 text-xl font-bold text-[var(--ink)]">
+            {ar ? "كلّمهم النهارده" : "Call today"} <span className="tnum text-[var(--ink-muted)]">({due.length})</span>
+          </h2>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {due.map((d) => (
+              <DueRow key={d.contactId} due={d} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {lead && <ContactSheet key={lead.id} contact={lead} onClose={() => setLead(null)} />}
 
       {money.unverified > 0 && (
         <Link href="/admin/money#old" data-testid="home-old" className="flex min-h-14 items-center justify-between gap-3 rounded-[var(--radius-tile)] bg-[var(--warning-soft)] px-5 py-3 text-base font-bold text-[var(--ink)]">

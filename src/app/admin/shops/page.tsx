@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileDown, Plus, Search } from "lucide-react";
+import { FileDown, Megaphone, Plus, Search } from "lucide-react";
 import { useAdmin } from "@/components/admin/admin-context";
 import { Loading, LoadFailed, PageTitle, StatusPill, TILE } from "@/components/admin/ui";
 import { IndustryEmblem } from "@/components/industry-icons";
@@ -88,10 +88,16 @@ function ShopList() {
     <div data-testid="admin-shops">
       <PageTitle
         action={
-          <button type="button" onClick={addShop} data-testid="add-shop" className="btn-primary h-12 px-5 text-base">
-            <Plus className="h-5 w-5" />
-            {ar ? "محل جديد" : "New shop"}
-          </button>
+          <div className="flex gap-2">
+            <Link href="/admin/message" data-testid="open-message" aria-label={ar ? "رسالة لكل المحلات" : "Message to every shop"} className="btn-secondary h-12 px-4 text-base">
+              <Megaphone className="h-5 w-5" />
+              <span className="hidden sm:inline">{ar ? "رسالة للكل" : "Message all"}</span>
+            </Link>
+            <button type="button" onClick={addShop} data-testid="add-shop" className="btn-primary h-12 px-5 text-base">
+              <Plus className="h-5 w-5" />
+              {ar ? "محل جديد" : "New shop"}
+            </button>
+          </div>
         }
       >
         {ar ? "المحلات" : "Shops"}
