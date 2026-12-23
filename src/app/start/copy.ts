@@ -8,20 +8,30 @@ interface StartCopy {
   h1: [string, string];
   sub: string;
   cta: string;
+  /** Short answers under the first button */
+  easy: string[];
   waMessage: string;
   demo: {
     typeLabel: string;
     types: Record<DemoType, string>;
     cardLine: string;
+    plusOne: string;
+    notes: Record<DemoType, string>;
     stamp: string;
     done: string;
     restart: string;
   };
   how: {
     title: string;
-    scan: { title: string; body: string; poster: string; card: string };
-    stamps: { title: string; body: string; shop: string; gift: string };
-    remind: { title: string; body: string; now: string; notes: { shop: string; text: string }[] };
+    shop: string;
+    scan: { title: string; body: string; poster: string };
+    stamps: { title: string; body: string; gift: string };
+    remind: { title: string; body: string; now: string; note: string; left: string };
+  };
+  shop: {
+    title: string;
+    counter: { title: string; body: string; alt: string };
+    owner: { title: string; body: string; point: string; saved: string; who: string };
   };
   rhythm: {
     title: string;
@@ -33,7 +43,7 @@ interface StartCopy {
   price: { title: string; body: string };
   fit: { noTitle: string; no: string[]; yesTitle: string; yes: string[] };
   faq: { title: string; items: { q: string; a: string }[] };
-  final: { title: string; line: string };
+  final: { title: string; line: string; shop: string; card: string; gift: string };
   footer: { customer: string; signUp: string };
 }
 
@@ -43,32 +53,49 @@ const ar: StartCopy = {
   h1: ["زبونك", "يرجعلك تاني"],
   sub: "كارت على موبايله باسم محلك. كل زيارة بختم، ولما يكمّل ليه هدية.",
   cta: "كلّمنا على واتساب",
+  easy: ["من غير تنزيل برنامج", "من غير أجهزة", "موبايلك كفاية"],
   waMessage: "صباح الخير، عايز أعرف سعر برنامج «تاني».\nاسمي: \nاسم المحل: \nعدد الموظفين: ",
   demo: {
     typeLabel: "نوع المحل",
     types: { barbershop: "حلاق", cafe: "كافيه", restaurant: "مطعم", car_wash: "مغسلة عربيات" },
     cardLine: "كل زيارة بختم",
+    plusOne: "+1 ختم",
+    notes: {
+      barbershop: "وحشتنا! ختمك الجاي مستنيك.",
+      cafe: "قهوتك مستنياك النهارده.",
+      restaurant: "وحشتنا! مستنيينك على الغدا.",
+      car_wash: "عربيتك وحشتنا. مستنيينك.",
+    },
     stamp: "اختم زيارة",
     done: "الكارت كمل، والهدية جاهزة.",
     restart: "ابدأ كارت جديد",
   },
   how: {
     title: "بيشتغل إزاي؟",
-    scan: {
-      title: "الزبون يمسح الكود",
-      body: "الكارت يفتح على موبايله.",
-      poster: "امسح الكود",
-      card: "كافيه",
-    },
-    stamps: { title: "كل زيارة بختم", body: "يكمّل الكارت، ياخد هديته.", shop: "كافيه", gift: "هديتك جاهزة" },
+    shop: "كافيه",
+    scan: { title: "الزبون يمسح الكود", body: "الكارت يفتح على موبايله.", poster: "امسح الكود" },
+    stamps: { title: "كل زيارة بختم", body: "يكمّل الكارت، ياخد هديته.", gift: "هديتك جاهزة" },
     remind: {
       title: "لو اتأخر، نفكّره",
       body: "تذكير يوصله على موبايله.",
       now: "دلوقتي",
-      notes: [
-        { shop: "باربر كلوب", text: "وحشتنا! ختمك الجاي مستنيك." },
-        { shop: "روست لاب", text: "قهوتك مستنياك النهارده." },
-      ],
+      note: "قهوتك مستنياك النهارده.",
+      left: "باقي زيارة واحدة",
+    },
+  },
+  shop: {
+    title: "في محلك",
+    counter: {
+      title: "الكود على الكاونتر",
+      body: "الزبون يمسحه وهو واقف.",
+      alt: "لوحة صفرا عليها كود QR على كاونتر كافيه",
+    },
+    owner: {
+      title: "وانت تختم بموبايلك",
+      body: "وجّهه على كارت الزبون، والختم يتسجّل.",
+      point: "امسح كارت الزبون",
+      saved: "الختم اتسجّل",
+      who: "أحمد، 4 من 5",
     },
   },
   rhythm: {
@@ -108,7 +135,7 @@ const ar: StartCopy = {
       },
     ],
   },
-  final: { title: "يلا نعمل كارت لمحلك", line: "رسالة واحدة على واتساب، ونبدأ." },
+  final: { title: "يلا نعمل كارت لمحلك", line: "رسالة واحدة على واتساب، ونبدأ.", shop: "محلك", card: "كل زيارة بختم", gift: "هدية من اختيارك" },
   footer: { customer: "معاك كارت في محل؟", signUp: "سجّل محلك بنفسك" },
 };
 
@@ -118,37 +145,49 @@ const en: StartCopy = {
   h1: ["Customers", "who come back"],
   sub: "A card on their phone with your shop's name. Every visit is a stamp, and a full card is a gift.",
   cta: "Message us on WhatsApp",
+  easy: ["No app to install", "No equipment", "Your phone is enough"],
   waMessage: "Good morning, I'd like to know the price of Tany.\nMy name: \nShop name: \nNumber of staff: ",
   demo: {
     typeLabel: "Shop type",
     types: { barbershop: "Barber", cafe: "Café", restaurant: "Restaurant", car_wash: "Car wash" },
     cardLine: "Every visit is a stamp",
+    plusOne: "+1 stamp",
+    notes: {
+      barbershop: "We miss you! Your next stamp is waiting.",
+      cafe: "Your coffee is waiting today.",
+      restaurant: "We miss you! Come by for lunch.",
+      car_wash: "We miss your car. Come on by.",
+    },
     stamp: "Stamp a visit",
     done: "Card complete. The gift is ready.",
     restart: "Start a new card",
   },
   how: {
     title: "How does it work?",
-    scan: {
-      title: "They scan the code",
-      body: "The card opens on their phone.",
-      poster: "Scan me",
-      card: "Café",
-    },
-    stamps: {
-      title: "Every visit is a stamp",
-      body: "A full card gets a gift.",
-      shop: "Café",
-      gift: "Your gift is ready",
-    },
+    shop: "Café",
+    scan: { title: "They scan the code", body: "The card opens on their phone.", poster: "Scan me" },
+    stamps: { title: "Every visit is a stamp", body: "A full card gets a gift.", gift: "Your gift is ready" },
     remind: {
       title: "If they're late, we remind them",
       body: "A reminder lands on their phone.",
       now: "now",
-      notes: [
-        { shop: "Barber Club", text: "We miss you! Your next stamp is waiting." },
-        { shop: "Roast Lab", text: "Your coffee is waiting today." },
-      ],
+      note: "Your coffee is waiting today.",
+      left: "1 visit left",
+    },
+  },
+  shop: {
+    title: "In your shop",
+    counter: {
+      title: "The code on your counter",
+      body: "Customers scan it while they wait.",
+      alt: "A yellow sign with a QR code on a café counter",
+    },
+    owner: {
+      title: "You stamp with your phone",
+      body: "Point it at their card and the stamp is saved.",
+      point: "Scan the customer's card",
+      saved: "Stamp saved",
+      who: "Ahmed, 4 of 5",
     },
   },
   rhythm: {
@@ -192,7 +231,7 @@ const en: StartCopy = {
       },
     ],
   },
-  final: { title: "Let's make your shop's card", line: "One WhatsApp message, and we start." },
+  final: { title: "Let's make your shop's card", line: "One WhatsApp message, and we start.", shop: "Your shop", card: "Visit card", gift: "A gift you choose" },
   footer: { customer: "Have a card?", signUp: "Register your shop" },
 };
 

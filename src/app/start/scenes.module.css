@@ -1,8 +1,8 @@
-/* Looping pictures under the three steps. Each base style is a sensible still
-   frame, used as it is when the visitor prefers no motion. */
+/* The moving pictures. Each base style is a sensible still frame, used as it is
+   when the visitor prefers no motion or the picture is off screen. */
 .stage {
   position: relative;
-  height: 270px;
+  height: 400px;
   overflow: hidden;
   border-radius: 28px;
   background-color: #46266a;
@@ -11,166 +11,37 @@
 
 .phone {
   position: absolute;
+  left: 50%;
   overflow: hidden;
-  border: 6px solid #160822;
-  border-radius: 26px;
-  background-color: #ffffff;
+  border: 7px solid #160822;
+  border-radius: 38px;
+  background-color: #160822;
+  transform: translateX(-50%);
 }
 
-/* ---------------------------------------------------------------- 1. Scan */
-.poster {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: flex;
-  width: 172px;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  border-radius: 18px;
-  background-color: #ffffff;
-  padding: 16px 16px 10px;
-  transform: translate(-50%, -50%);
-}
-
-.posterText {
-  font-size: 0.9375rem;
-  font-weight: 800;
-}
-
-.scanPhone {
-  top: 18px;
-  left: calc(50% - 68px);
-  width: 136px;
-  height: 234px;
-  background-color: #2a1140;
-  animation: phoneMove 6s ease-in-out infinite;
-}
-
-.camera {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #d9c8f2;
-}
-
-.scanLine {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  right: 10px;
-  height: 4px;
-  border-radius: 4px;
-  background-color: #ff5436;
-  opacity: 0;
-  animation: scanLine 6s ease-in-out infinite;
-}
-
-.openedCard {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background-color: #2a1140;
-  color: #ffffff;
-  animation: cardOpen 6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-.openedName {
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.dot {
-  width: 14px;
-  height: 14px;
-  border: 1.5px dashed #d9c8f2;
-  border-radius: 50%;
-}
-
-/* The shop's code alone, then the phone comes up over it */
-@keyframes phoneMove {
-  0%,
-  12% {
-    transform: translateY(270px);
-  }
-  24%,
-  90% {
-    transform: translateY(0);
-  }
-  100% {
-    transform: translateY(270px);
-  }
-}
-
-@keyframes scanLine {
-  0%,
-  22% {
-    opacity: 0;
-    transform: translateY(-44px);
-  }
-  25% {
-    opacity: 1;
-    transform: translateY(-44px);
-  }
-  34% {
-    transform: translateY(44px);
-  }
-  43% {
-    opacity: 1;
-    transform: translateY(-44px);
-  }
-  46%,
-  100% {
-    opacity: 0;
-    transform: translateY(-44px);
-  }
-}
-
-@keyframes cardOpen {
-  0%,
-  46% {
-    transform: translateY(100%);
-  }
-  56%,
-  100% {
-    transform: translateY(0);
-  }
-}
-
-/* -------------------------------------------------------------- 2. Stamps */
+/* ------------------------------------------------------------- Café card */
 .card {
-  position: absolute;
-  top: 50%;
-  left: 50%;
   display: flex;
-  width: min(88%, 300px);
+  width: 100%;
   flex-direction: column;
-  gap: 22px;
-  border-radius: 22px;
+  gap: 14px;
+  border-radius: 20px;
   background-color: #2a1140;
-  padding: 24px 18px 28px;
+  padding: 16px 14px 18px;
   color: #ffffff;
-  transform: translate(-50%, -50%);
 }
 
 .cardHead {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 1.2rem;
+  gap: 8px;
+  font-size: 1.1rem;
   font-weight: 800;
 }
 
 .slot {
   position: relative;
   flex: 1;
-  max-width: 48px;
   aspect-ratio: 1;
   border: 1.5px dashed rgba(217, 200, 242, 0.6);
   border-radius: 50%;
@@ -178,169 +49,447 @@
 
 .stamp {
   position: absolute;
-  inset: -3px;
+  inset: -2px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #2a1140;
-  animation: 7s linear infinite;
 }
 
-.stamp1 {
-  animation-name: stamp1;
-}
-.stamp2 {
-  animation-name: stamp2;
-}
-.stamp3 {
-  animation-name: stamp3;
-}
-.stamp4 {
-  animation-name: stamp4;
-}
-.stamp5 {
-  animation-name: stamp5;
+.landing {
+  animation: stampLand 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Each stamp lands at its own time; all of them clear together */
-@keyframes stamp1 {
-  0%, 6% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
-  9%, 92% { opacity: 1; transform: none; }
-  95%, 100% { opacity: 0; transform: scale(0.6); }
-}
-@keyframes stamp2 {
-  0%, 17% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
-  20%, 92% { opacity: 1; transform: none; }
-  95%, 100% { opacity: 0; transform: scale(0.6); }
-}
-@keyframes stamp3 {
-  0%, 28% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
-  31%, 92% { opacity: 1; transform: none; }
-  95%, 100% { opacity: 0; transform: scale(0.6); }
-}
-@keyframes stamp4 {
-  0%, 39% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
-  42%, 92% { opacity: 1; transform: none; }
-  95%, 100% { opacity: 0; transform: scale(0.6); }
-}
-@keyframes stamp5 {
-  0%, 50% { opacity: 0; transform: scale(1.9) rotate(-14deg); }
-  53%, 92% { opacity: 1; transform: none; }
-  95%, 100% { opacity: 0; transform: scale(0.6); }
+@keyframes stampLand {
+  from {
+    opacity: 0;
+    transform: scale(1.9) rotate(-14deg);
+  }
 }
 
-.gift {
+/* ------------------------------------------------------------ The story */
+.storyPhone {
+  top: 26px;
+  width: 250px;
+  height: 430px;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 31px;
+  background-color: #ede4ff;
+  animation: fadeIn 0.3s ease both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.camera {
   position: absolute;
   inset: 0;
   display: flex;
+  justify-content: center;
+  background-color: #cdb7ec;
+  padding-top: 70px;
+}
+
+.poster {
+  display: flex;
+  height: fit-content;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  border-radius: inherit;
-  background-color: #46266a;
-  color: #ffffff;
-  opacity: 0;
-  animation: giftShow 7s linear infinite;
+  gap: 8px;
+  border-radius: 18px;
+  background-color: #ffffff;
+  padding: 16px 16px 10px;
+}
+
+.posterText {
+  font-weight: 800;
+}
+
+.scanLine {
+  position: absolute;
+  top: 78px;
+  left: 34px;
+  right: 34px;
+  height: 4px;
+  border-radius: 4px;
+  background-color: #ff5436;
+  animation: scanLine 1.8s ease-in-out 0.4s both;
+}
+
+@keyframes scanLine {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(126px);
+  }
+}
+
+.opened {
+  position: absolute;
+  inset: auto 0 0;
+  height: 236px;
+  border-radius: 26px 26px 0 0;
+  background-color: #ede4ff;
+  padding: 20px 12px;
+  box-shadow: 0 -12px 30px -8px rgba(22, 8, 34, 0.35);
+  animation: slideUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) 2.4s both;
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(110%);
+  }
+}
+
+.home {
+  position: absolute;
+  inset: 0;
+  padding: 58px 12px 0;
+}
+
+.gift {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  font-size: 1.2rem;
+  font-weight: 800;
+  animation: pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 4.3s both;
 }
 
 .giftStamp {
   position: relative;
   display: flex;
-  width: 124px;
-  height: 124px;
+  width: 92px;
+  height: 92px;
   align-items: center;
   justify-content: center;
-  animation: giftPop 7s linear infinite;
+  color: #ffffff;
 }
 
-.giftText {
-  font-size: 1.3rem;
-  font-weight: 800;
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
 }
 
-@keyframes giftShow {
-  0%, 60% { opacity: 0; }
-  63%, 90% { opacity: 1; }
-  /* The emptied card is what shows again */
-  95%, 100% { opacity: 0; }
-}
-
-@keyframes giftPop {
-  0%, 60% { transform: scale(0.3) rotate(-20deg); }
-  65% { transform: scale(1.14) rotate(5deg); }
-  68% { transform: scale(0.97) rotate(-2deg); }
-  71%, 100% { transform: none; }
-}
-
-/* ----------------------------------------------------------- 3. Reminders */
-.lockPhone {
-  top: 28px;
-  left: 50%;
-  width: 196px;
-  height: 330px;
-  border-radius: 34px;
+.lock {
+  position: absolute;
+  inset: 0;
   background-color: #ffc629;
-  text-align: center;
-  transform: translateX(-50%);
+  padding: 26px 12px 0;
 }
 
 .clock {
   display: block;
-  margin-top: 26px;
+  text-align: center;
   font-family: var(--font-baloo), var(--font-ui);
-  font-size: 2.9rem;
+  font-size: 3rem;
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.15;
 }
 
 .note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  border-radius: 18px;
+  background-color: #ffffff;
+  padding: 11px 12px;
+  box-shadow: 0 12px 26px -12px rgba(22, 8, 34, 0.6);
+  animation: drop 0.6s cubic-bezier(0.34, 1.4, 0.64, 1) 0.7s both;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) scale(0.92);
+  }
+}
+
+.lockCard {
+  margin-top: 14px;
+  border-radius: 20px;
+  background-color: #2a1140;
+  padding-bottom: 14px;
+}
+
+.lockCard .card {
+  padding-bottom: 10px;
+}
+
+.left {
+  display: block;
+  padding-inline: 14px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #ffc629;
+}
+
+/* Steps beside the phone */
+.step {
+  position: relative;
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 12px 14px;
+  text-align: start;
+  color: #d9c8f2;
+  transition: background-color 250ms ease, color 250ms ease;
+}
+
+.step:hover {
+  background-color: rgba(217, 200, 242, 0.1);
+}
+
+.stepOn,
+.stepOn:hover {
+  background-color: #ffc629;
+  color: #2a1140;
+}
+
+.stepNumber {
+  position: relative;
+  display: flex;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-baloo), var(--font-ui);
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1;
+  color: #2a1140;
+}
+
+.stepOn .stepNumber {
+  color: #ffc629;
+}
+
+.stepTitle {
+  display: block;
+  font-family: var(--font-baloo), var(--font-ui);
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.step:not(.stepOn) .stepTitle {
+  color: #ffffff;
+}
+
+.progress {
   position: absolute;
-  top: 128px;
+  inset: auto 0 0;
+  height: 5px;
+  background-color: #ff5436;
+  transform-origin: left;
+  animation: progress linear both;
+}
+
+[dir="rtl"] .progress {
+  transform-origin: right;
+}
+
+@keyframes progress {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (min-width: 768px) {
+  .stage {
+    height: 470px;
+  }
+
+  .storyPhone {
+    top: 20px;
+  }
+
+  .step {
+    gap: 18px;
+    padding: 18px 20px;
+  }
+
+  .stepNumber {
+    width: 60px;
+    height: 60px;
+  }
+
+  .stepTitle {
+    font-size: 1.7rem;
+  }
+}
+
+/* -------------------------------------------------------- The owner's side */
+.ownerStage {
+  height: 100%;
+  min-height: 340px;
+}
+
+.ownerPhone {
+  top: 26px;
+  width: 246px;
+  height: 460px;
+  color: #ffffff;
+}
+
+.point {
+  display: block;
+  padding: 18px 10px 12px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.finder {
+  position: relative;
+  margin-inline: 14px;
+  overflow: hidden;
+  border: 3px solid #ffc629;
+  border-radius: 22px;
+  background-color: #d9c8f2;
+  padding: 14px 10px;
+}
+
+@media (min-width: 1024px) {
+  .ownerPhone {
+    width: 270px;
+  }
+
+  .finder {
+    padding: 44px 14px;
+  }
+}
+
+.theirCard {
+  animation: arrive 6s ease-in-out infinite;
+}
+
+.finderLine {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  right: 12px;
+  height: 4px;
+  border-radius: 4px;
+  background-color: #ff5436;
+  opacity: 0;
+  animation: finderLine 6s ease-in-out infinite;
+}
+
+.saved {
+  position: absolute;
+  bottom: 22px;
   left: 50%;
   display: flex;
-  width: min(92%, 300px);
+  width: max-content;
+  max-width: 92%;
   align-items: center;
   gap: 12px;
   border-radius: 20px;
   background-color: #ffffff;
-  padding: 13px 14px;
-  box-shadow: 0 12px 28px -10px rgba(22, 8, 34, 0.6);
+  padding: 12px 18px;
+  box-shadow: 0 14px 30px -10px rgba(22, 8, 34, 0.7);
   transform: translateX(-50%);
-  animation: note 8s ease-in-out infinite both;
+  animation: saved 6s ease-in-out infinite;
 }
 
-.noteSecond {
-  opacity: 0;
-  animation-delay: 4s;
+.savedCheck {
+  display: flex;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background-color: #2a1140;
+  color: #ffc629;
 }
 
-@keyframes note {
+@keyframes arrive {
   0% {
     opacity: 0;
-    transform: translate(-50%, -140px) scale(0.92);
+    transform: translateY(60px);
   }
-  6% {
+  10%,
+  92% {
     opacity: 1;
-    transform: translate(-50%, 6px);
+    transform: none;
   }
-  9%,
+  100% {
+    opacity: 0;
+    transform: translateY(-30px);
+  }
+}
+
+@keyframes finderLine {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateY(-90px);
+  }
+  17% {
+    opacity: 1;
+    transform: translateY(-90px);
+  }
+  34% {
+    opacity: 1;
+    transform: translateY(90px);
+  }
+  38%,
+  100% {
+    opacity: 0;
+    transform: translateY(90px);
+  }
+}
+
+@keyframes saved {
+  0%,
   38% {
+    opacity: 0;
+    transform: translate(-50%, 40px) scale(0.85);
+  }
+  44% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.03);
+  }
+  47%,
+  92% {
     opacity: 1;
     transform: translate(-50%, 0);
   }
-  46% {
-    opacity: 1;
-    transform: translate(-190%, 0);
-  }
-  47%,
+  97%,
   100% {
     opacity: 0;
-    transform: translate(-190%, 0);
+    transform: translate(-50%, 0);
   }
 }
 
+.still,
+.still * {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .stage,
   .stage * {
     animation: none !important;
   }

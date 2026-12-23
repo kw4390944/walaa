@@ -1,19 +1,22 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { BrandMark } from "@/components/brand-mark";
 import { LoyaltyCard } from "@/components/loyalty-card";
 import { useAppState } from "@/lib/design-context";
 import { CATEGORY_PRESETS } from "@/lib/domain";
 import type { Business } from "@/lib/types";
 import { START_COPY } from "./copy";
 import { DEMO_LOGOS, type DemoType } from "./demo-logos";
+import s from "./start.module.css";
 
 const TYPES: DemoType[] = ["barbershop", "cafe", "restaurant", "car_wash"];
 /** The same for every type, so the card keeps its height while it rotates */
 const STAMPS = 5;
 const START_STAMPS = 3;
 
-function exampleShop(type: DemoType, name: string, line: string): Business {
+export function exampleShop(type: DemoType, name: string, line: string): Business {
   const p = CATEGORY_PRESETS[type];
   return {
     id: `start-${type}`,
@@ -90,16 +93,44 @@ export function CardDemo() {
           </button>
         ))}
       </div>
-      <div className="mt-4">
-        <LoyaltyCard
-          business={exampleShop(type, c.types[type], c.cardLine)}
-          currentStamps={stamps}
-          rewardsAvailable={full ? 1 : 0}
-          direction={direction}
-          locale={locale}
-          logo={DEMO_LOGOS[type]}
-          highlightNewest
-        />
+      <div data-testid="demo-world" className={s.world}>
+        {TYPES.map((k) => (
+          <Image
+            key={k}
+            src={`/start/world-${k}.jpg`}
+            alt=""
+            fill
+            sizes="(min-width: 480px) 448px, 100vw"
+            priority={k === TYPES[0]}
+            loading={k === TYPES[0] ? undefined : "eager"}
+            className={`object-cover transition-opacity duration-500 ${k === type ? "opacity-100" : "opacity-0"}`}
+          />
+        ))}
+        <div className={s.heroPhone}>
+          <div className={s.heroCard}>
+            <LoyaltyCard
+              business={exampleShop(type, c.types[type], c.cardLine)}
+              currentStamps={stamps}
+              rewardsAvailable={full ? 1 : 0}
+              direction={direction}
+              locale={locale}
+              logo={DEMO_LOGOS[type]}
+              highlightNewest
+            />
+          </div>
+        </div>
+        {stamps > 0 && (
+          <span key={`${type}-${stamps}`} aria-hidden className={s.plusOne}>
+            {c.plusOne}
+          </span>
+        )}
+        <div key={type} aria-hidden className={s.heroNote}>
+          <BrandMark className="h-9 w-9 shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-sm font-bold leading-snug">{c.types[type]}</span>
+            <span className="block text-sm font-medium leading-snug">{c.notes[type]}</span>
+          </span>
+        </div>
       </div>
       <button
         type="button"

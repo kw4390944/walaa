@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Check, ChevronDown, X } from "lucide-react";
 import { BrandMark, BrandWordmark, StampShape } from "@/components/brand-mark";
@@ -8,7 +9,9 @@ import { whatsappLink } from "@/lib/contact";
 import { useAppState } from "@/lib/design-context";
 import { CardDemo } from "./card-demo";
 import { START_COPY } from "./copy";
-import { RemindScene, ScanScene, StampsScene } from "./step-scenes";
+import { FinalPhone } from "./final-phone";
+import { OwnerScene } from "./owner-scene";
+import { Story } from "./story";
 import s from "./start.module.css";
 
 function WhatsAppIcon({ className }: { className?: string }) {
@@ -134,6 +137,14 @@ export function StartClient() {
             <div ref={heroCta} className="mt-7">
               {cta("w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
             </div>
+            <ul className="mt-4 flex flex-wrap gap-x-3.5 gap-y-1 text-[0.9375rem] font-bold sm:gap-x-5 sm:text-base">
+              {c.easy.map((l) => (
+                <li key={l} className="flex items-center gap-1.5">
+                  <Check aria-hidden className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" strokeWidth={3.5} />
+                  {l}
+                </li>
+              ))}
+            </ul>
           </div>
 
           <CardDemo />
@@ -146,27 +157,40 @@ export function StartClient() {
         <section className={`${s.onDark} bg-[#2a1140] pb-16 pt-10 text-white lg:pb-28 lg:pt-20`}>
           <div className={s.wrap}>
             <h2 className={s.h2}>{c.how.title}</h2>
-            <ol className="mt-10 grid gap-12 md:grid-cols-3 md:gap-6 lg:gap-10">
-              {[
-                { ...c.how.scan, scene: <ScanScene copy={c.how.scan} /> },
-                { ...c.how.stamps, scene: <StampsScene copy={c.how.stamps} /> },
-                { ...c.how.remind, scene: <RemindScene copy={c.how.remind} /> },
-              ].map((step, i) => (
-                <li key={step.title} className="flex min-w-0 flex-col">
-                  <div className="flex items-center gap-4 md:block">
-                    <span className="relative flex h-14 w-14 shrink-0 items-center justify-center text-[#2a1140] lg:h-16 lg:w-16">
-                      <StampShape className="absolute inset-0 h-full w-full" />
-                      <span className={`${s.numeral} relative`}>{i + 1}</span>
-                    </span>
-                    <div className="md:mt-4">
-                      <h3 className={s.h3}>{step.title}</h3>
-                      <p className="mt-1 text-lg font-medium text-[#d9c8f2]">{step.body}</p>
-                    </div>
-                  </div>
-                  <div className="mt-5 md:mt-auto md:pt-6">{step.scene}</div>
-                </li>
-              ))}
-            </ol>
+            <Story />
+          </div>
+        </section>
+
+        {/* ------------------------------------------------------- In the shop */}
+        <section className="bg-white py-14 lg:py-28">
+          <div className={s.wrap}>
+            <h2 className={s.h2}>{c.shop.title}</h2>
+            <div className="mt-8 grid gap-10 md:grid-cols-2 md:gap-8 lg:mt-12">
+              <figure className="flex min-w-0 flex-col">
+                <div className="relative aspect-square overflow-hidden rounded-[28px]">
+                  <Image
+                    src={`/start/counter-${locale}.jpg`}
+                    alt={c.shop.counter.alt}
+                    fill
+                    sizes="(min-width: 768px) 530px, 100vw"
+                    className="object-cover"
+                  />
+                </div>
+                <figcaption className="mt-5">
+                  <h3 className={s.h3}>{c.shop.counter.title}</h3>
+                  <p className="mt-1 text-lg font-medium text-[#533d68]">{c.shop.counter.body}</p>
+                </figcaption>
+              </figure>
+              <figure className="flex min-w-0 flex-col">
+                <div className="aspect-square">
+                  <OwnerScene copy={{ ...c.shop.owner, shop: c.how.shop }} />
+                </div>
+                <figcaption className="mt-5">
+                  <h3 className={s.h3}>{c.shop.owner.title}</h3>
+                  <p className="mt-1 text-lg font-medium text-[#533d68]">{c.shop.owner.body}</p>
+                </figcaption>
+              </figure>
+            </div>
           </div>
         </section>
 
@@ -247,8 +271,9 @@ export function StartClient() {
 
       {/* --------------------------------------------------------------- Last call */}
       <div aria-hidden className={`${s.edge} ${s.edgeWhite} bg-[#ffc629]`} />
-      <section className="bg-[#ffc629] pb-16 pt-14 lg:pb-24 lg:pt-20">
-        <div className={s.wrap}>
+      <section className="overflow-hidden bg-[#ffc629] pt-14 lg:pt-20">
+        <div className={`${s.wrap} grid gap-10 md:grid-cols-2 md:items-center md:gap-12`}>
+          <div className="md:pb-20">
           <h2 className={s.h2}>
             {c.final.title}
           </h2>
@@ -256,6 +281,8 @@ export function StartClient() {
           <div ref={finalCta} className="mt-7">
             {cta("w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
           </div>
+          </div>
+          <FinalPhone />
         </div>
       </section>
       <footer className={`${s.onDark} ${s.footer} bg-[#2a1140] text-white`}>
