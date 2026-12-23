@@ -66,6 +66,7 @@ DECLARE
     "تجمع":"tagamoa","رحاب":"rehab","شروق":"shorouk","عبور":"obour","هرم":"haram","فيصل":"faisal","شبرا":"shobra","حلوان":"helwan","طنطا":"tanta","منصوره":"mansoura","بورسعيد":"portsaid","سويس":"suez",
     "نيل":"nil","ورد":"ward","ورده":"warda","ذهب":"dahab","دهب":"dahab","قمر":"amar","شمس":"shams","نجوم":"negoum","اصلي":"asly","مدينتي":"madinaty","حي":"hay","ملك":"malek","ملكه":"maleka","برنس":"prince",
     "باور":"power","سلطان":"soltan","عمده":"omda","مهندس":"mohandes","سوق":"souq","يحيي":"yehia","روعه":"rawaa","كفته":"kofta","عربيات":"arabeyat","سيارات":"sayarat","رجالي":"regaly","حريمي":"hareemy","اطفال":"atfal",
+    "ليلي":"laila","وايل":"wael","دياب":"diab","نادي":"nady","هاني":"hany",
     "و":"w","في":"fi","من":"men","بن":"bon"
   }';
   c_letters CONSTANT JSONB := '{

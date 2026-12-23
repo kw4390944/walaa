@@ -3,6 +3,8 @@ import { Baloo_Bhaijaan_2, Cairo, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppStateProvider } from "@/lib/design-context";
 import { StudioBar } from "@/components/studio-bar";
+import { ErrorWatcher } from "@/components/error-watcher";
+import { StageBanner } from "@/components/stage-banner";
 import { PwaRegistrar } from "@/components/pwa-registrar";
 
 const cairo = Cairo({
@@ -31,7 +33,11 @@ const baloo = Baloo_Bhaijaan_2({
   display: "swap",
 });
 
+/** The copy used for trying things out must never show up in search results */
+const isStaging = process.env.NEXT_PUBLIC_STAGE === "staging";
+
 export const metadata: Metadata = {
+  ...(isStaging ? { robots: { index: false, follow: false } } : {}),
   metadataBase: new URL(appUrl),
   title: "تاني — Tany",
   description: "بطاقات ولاء رقمية وتنبيهات عودة تلقائية للمحلات والأنشطة المحلية.",
@@ -81,7 +87,9 @@ export default function RootLayout({
       <body>
         <div aria-hidden className="safe-top-scrim no-print" />
         <AppStateProvider>
+          <ErrorWatcher />
           <PwaRegistrar />
+          <StageBanner />
           <StudioBar auto />
           {children}
         </AppStateProvider>
