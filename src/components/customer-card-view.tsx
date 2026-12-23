@@ -159,7 +159,8 @@ function LiveCard({
         </p>
       )}
 
-      <AlertsAsk alerts={alerts} locale={locale} />
+      {/* Pointless while a gift is waiting: it comes with the next card */}
+      {!step.ready && <AlertsAsk alerts={alerts} locale={locale} />}
 
       {/* Stamps per service: every gift and how close this customer is */}
       {serviceMode && (business.gifts?.length ?? 0) > 0 && (
