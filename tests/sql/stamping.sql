@@ -227,5 +227,9 @@ SELECT pg_temp.is('stamps already spent', public.owner_undo_transaction((SELECT 
 SELECT public.owner_undo_transaction((SELECT id FROM public.stamp_transactions WHERE card_id = pg_temp.id('s') AND type = 'reward_redeem'));
 SELECT pg_temp.is('stamps back', (SELECT current_stamps FROM public.loyalty_cards WHERE id = pg_temp.id('s')), 10);
 
+-- One card by its id; a shop with no gift written takes nobody
+SELECT pg_temp.is('card by id', public.staff_get_card(pg_temp.id('s'))->'card'->>'id', pg_temp.id('s')::text);
+SELECT pg_temp.is('not another card', public.staff_get_card(gen_random_uuid())->>'code', 'CARD_NOT_FOUND');
+
 \o
 \echo stamping: all good

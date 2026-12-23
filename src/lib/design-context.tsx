@@ -4,7 +4,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { getBrowserSupabase, isSupabaseConfigured } from "./supabase-live";
 import { ALL_PERMISSIONS } from "./staff";
 import { ALL_FEATURES, parseFeatures, parseGifts, parseServices } from "./catalog";
-import { flushPushQueue } from "./push-client";
 import {
   SAMPLE_ACTIVITY,
   SAMPLE_BUSINESSES,
@@ -14,7 +13,6 @@ import {
   SAMPLE_STAFF,
 } from "./sample-data";
 import {
-  applyStampTransition,
   CATEGORY_PRESETS,
   formatPhoneLocal,
   generateOpaqueQrToken,
@@ -124,8 +122,8 @@ interface AppStateContextValue {
   dueCardIds: string[] | null;
   /** Server search (name / phone / stamp code); found cards are merged into `cards`. */
   searchCards: (query: string, offset: number) => Promise<{ ids: string[]; total: number } | null>;
-  /** Staff scanned or typed a customer's stamp code. */
-  findCardByCode: (code: string) => Promise<FindCardResult>;
+  /** Take in a card exactly as the server answered it (after a stamp, a gift, an undo). */
+  applyServerCard: (row: Record<string, unknown>, visited?: boolean) => void;
   /** Owner sent a WhatsApp reminder by hand. */
   markWhatsappReminded: (cardId: string) => Promise<boolean>;
   /** Count (dryRun) or delete clients who joined in the last `hours` and never got a stamp. */
@@ -194,20 +192,6 @@ interface AppStateContextValue {
     | { ok: true; card: LoyaltyCardRecord }
     | { ok: false; code: "INVALID_PHONE" | "ALREADY_EXISTS" };
   deleteCustomerCardDemo: (cardId: string) => void;
-  issueStampDemo: (input: {
-    cardId: string;
-    staffId?: string;
-    /** How staff found the card: scanned the customer's code or searched */
-    source?: Extract<StampSource, "staff_scan" | "phone">;
-    /** Stamps per service: what the customer had */
-    services?: ServicePick[];
-  }) => { ok: true; rewardUnlocked: boolean; card: LoyaltyCardRecord; delta: number; gift: string | null } | { ok: false };
-  redeemRewardDemo: (input: {
-    cardId: string;
-    staffId?: string;
-  }) => { ok: true; card: LoyaltyCardRecord } | { ok: false };
-  /** Stamps per service: give a gift from the list */
-  redeemGift: (input: { cardId: string; giftId: string }) => Promise<{ ok: boolean; code?: string }>;
   /** Effective features (plan allows AND owner switched on) */
   features: FeatureFlags;
   /** The shop's plan, with what it allows */
@@ -232,10 +216,6 @@ export interface WorkspaceTotals {
   giftsReady: number;
   giftsRedeemed: number;
 }
-
-export type FindCardResult =
-  | { ok: true; cardId: string; stampedRecently: boolean }
-  | { ok: false; code: "INVALID_CODE" | "NOT_FOUND" | "OTHER_SHOP" | "NETWORK" };
 
 const AppStateContext = createContext<AppStateContextValue | null>(null);
 
@@ -1128,198 +1108,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const issueStampDemo: AppStateContextValue["issueStampDemo"] = ({
-    cardId,
-    staffId,
-    source,
-    services,
-  }) => {
-    const targetCard = cards.find((c) => c.id === cardId);
-    if (!targetCard) return { ok: false };
-    if (isLiveSupabase && !isLiveCardId(cardId)) {
-      reportError("العميل لسه بيتسجل — استنى ثانية وجرب تاني", "This client is still being saved — try again in a second");
-      return { ok: false };
-    }
-    const business = businesses.find((b) => b.id === targetCard.businessId);
-    const staffMember = staffId ? staff.find((s) => s.id === staffId) : undefined;
-    const customer = customers.find((c) => c.id === targetCard.customerId);
-    if (!business || !customer) return { ok: false };
-
-    const serviceMode = business.stampMode === "service";
-    let delta = 1;
-    let gift: string | null = null;
-    let next: { currentStamps: number; rewardsAvailable: number; rewardUnlocked: boolean };
-    if (serviceMode) {
-      const picks = (services ?? []).filter((p) => (business.menu ?? []).some((m) => m.id === p.id));
-      if (!picks.length) return { ok: false };
-      delta = Math.min(
-        100,
-        picks.reduce((sum, p) => sum + (business.menu ?? []).find((m) => m.id === p.id)!.stamps * Math.max(1, p.qty), 0),
-      );
-      const after = targetCard.currentStamps + delta;
-      gift =
-        (business.gifts ?? [])
-          .filter((g) => g.cost > targetCard.currentStamps && g.cost <= after)
-          .sort((a, b) => b.cost - a.cost)[0]?.title ?? null;
-      next = { currentStamps: after, rewardsAvailable: targetCard.rewardsAvailable, rewardUnlocked: gift !== null };
-    } else {
-      next = applyStampTransition(targetCard.currentStamps, targetCard.rewardsAvailable, business.stampsRequired);
-    }
-
-    const updatedCard: LoyaltyCardRecord = {
-      ...targetCard,
-      currentStamps: next.currentStamps,
-      rewardsAvailable: next.rewardsAvailable,
-      totalVisits: targetCard.totalVisits + 1,
-      lastVisitAt: new Date().toISOString(),
-      daysSinceLastVisit: 0,
-      reminderStatus: targetCard.notificationsEnabled ? "scheduled" : "muted",
-    };
-
-    setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
-    const sb = getBrowserSupabase();
-    if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
-      void sb
-        .rpc("owner_issue_stamp", {
-          p_card_id: cardId,
-          p_override_cooldown: true,
-          p_source: source ?? "phone",
-          p_services: serviceMode ? (services ?? []).map((p) => ({ id: p.id, qty: Math.max(1, p.qty) })) : null,
-        })
-        .then(({ data, error }) => {
-          if (error || !data?.ok) {
-            reportError(
-              "الختم ماتسجلش — اتأكد من النت أو من تفعيل الاشتراك",
-              "The stamp wasn't saved — check your connection or subscription",
-            );
-            void syncFromSupabase();
-            return;
-          }
-          // A stamp may have queued a "stamp added" / "gift ready" notification
-          flushPushQueue();
-          setDueCardIds((prev) => (prev ? prev.filter((id) => id !== cardId) : prev));
-          // Patch just this card from the server's answer (no full re-download)
-          setCards((prev) =>
-            prev.map((c) =>
-              c.id === cardId
-                ? {
-                    ...c,
-                    currentStamps: Number(data.current_stamps ?? c.currentStamps),
-                    rewardsAvailable: Number(data.rewards_available ?? c.rewardsAvailable),
-                  }
-                : c,
-            ),
-          );
-        });
-    }
-    if (staffMember) {
-      setStaff((prev) =>
-        prev.map((s) =>
-          s.id === staffMember.id
-            ? {
-                ...s,
-                stampsIssuedCount: s.stampsIssuedCount + 1,
-                lastActiveLabel: "Just now",
-                lastActiveLabelAr: "الآن",
-              }
-            : s,
-        ),
-      );
-    }
-
-    const newTx: ActivityTransaction = {
-      id: uniqueId("tx"),
-      businessId: business.id,
-      cardId: targetCard.id,
-      customerName: customer.fullName ?? customer.phoneDisplay,
-      customerNameAr: customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay,
-      customerPhoneMasked: maskPhone(customer.phoneE164),
-      staffName: staffMember?.displayName ?? "Owner",
-      staffNameAr: staffMember?.displayNameAr ?? "صاحب المحل",
-      type: "stamp_add",
-      stampsAfter: updatedCard.currentStamps,
-      stampsRequired: business.stampsRequired,
-      createdAtLabel: "Just now",
-      createdAtLabelAr: "الآن",
-    };
-    setActivity((prev) => [newTx, ...prev]);
-
-    if (next.rewardUnlocked) {
-      const log: NotificationDeliveryLog = {
-        id: uniqueId("notif"),
-        businessId: business.id,
-        customerName: customer.fullName ?? customer.phoneDisplay,
-        customerNameAr: customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay,
-        kind: "reward_unlocked",
-        channel: "web_push",
-        status: updatedCard.notificationsEnabled ? "sent" : "skipped",
-        preview: `Reward unlocked: ${business.rewardTitle} is ready at ${business.name}.`,
-        previewAr: `مكافأتك جاهزة: ${business.rewardTitleAr} متاحة في ${business.nameAr}.`,
-        sentAtLabel: "Just now",
-        sentAtLabelAr: "الآن",
-      };
-      setNotificationLogs((prev) => [log, ...prev]);
-    }
-
-    return { ok: true, rewardUnlocked: next.rewardUnlocked, card: updatedCard, delta, gift };
-  };
-
-  const redeemRewardDemo: AppStateContextValue["redeemRewardDemo"] = ({
-    cardId,
-    staffId,
-  }) => {
-    const targetCard = cards.find((c) => c.id === cardId);
-    if (!targetCard || targetCard.rewardsAvailable < 1) return { ok: false };
-    const business = businesses.find((b) => b.id === targetCard.businessId);
-    const staffMember = staffId ? staff.find((s) => s.id === staffId) : undefined;
-    const customer = customers.find((c) => c.id === targetCard.customerId);
-    if (!business || !customer) return { ok: false };
-
-    const updatedCard: LoyaltyCardRecord = {
-      ...targetCard,
-      rewardsAvailable: targetCard.rewardsAvailable - 1,
-      totalRewardsRedeemed: targetCard.totalRewardsRedeemed + 1,
-    };
-    setCards((prev) => prev.map((c) => (c.id === cardId ? updatedCard : c)));
-    const sb = getBrowserSupabase();
-    if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
-      void sb.rpc("owner_redeem_reward", { p_card_id: cardId }).then(({ data, error }) => {
-        if (error || !data?.ok) {
-          reportError("المكافأة ماتسجلتش — جرب تاني", "The reward redemption wasn't saved — please try again");
-          void syncFromSupabase();
-          return;
-        }
-        setCards((prev) =>
-          prev.map((c) =>
-            c.id === cardId
-              ? { ...c, rewardsAvailable: Number(data.rewards_available ?? c.rewardsAvailable) }
-              : c,
-          ),
-        );
-      });
-    }
-
-    const newTx: ActivityTransaction = {
-      id: uniqueId("tx"),
-      businessId: business.id,
-      cardId: targetCard.id,
-      customerName: customer.fullName ?? customer.phoneDisplay,
-      customerNameAr: customer.fullNameAr ?? customer.fullName ?? customer.phoneDisplay,
-      customerPhoneMasked: maskPhone(customer.phoneE164),
-      staffName: staffMember?.displayName ?? "Owner",
-      staffNameAr: staffMember?.displayNameAr ?? "صاحب المحل",
-      type: "reward_redeem",
-      stampsAfter: updatedCard.currentStamps,
-      stampsRequired: business.stampsRequired,
-      rewardTitle: business.rewardTitle,
-      rewardTitleAr: business.rewardTitleAr,
-      createdAtLabel: "Just now",
-      createdAtLabelAr: "الآن",
-    };
-    setActivity((prev) => [newTx, ...prev]);
-    return { ok: true, card: updatedCard };
-  };
-
   const toggleCardNotifications = (cardId: string) => {
     setCards((prev) =>
       prev.map((c) =>
@@ -1407,27 +1195,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [isOwnerAuthenticated, mergeServerCards],
   );
 
-  const findCardByCode = useCallback<AppStateContextValue["findCardByCode"]>(
-    async (code) => {
-      const sb = getBrowserSupabase();
-      if (!sb || !isOwnerAuthenticated) {
-        // Demo mode: match the end of a sample card id
-        const clean = code.replace(/[^0-9a-z]/gi, "").toUpperCase();
-        const found = cards.find((c) => (c.stampCode ?? "").toUpperCase() === clean);
-        return found
-          ? { ok: true, cardId: found.id, stampedRecently: false }
-          : { ok: false, code: "NOT_FOUND" };
-      }
-      const { data, error } = await sb.rpc("owner_find_card_by_code", { p_code: code });
-      if (error || !data) return { ok: false, code: "NETWORK" };
-      if (!data.ok) {
-        const c = String(data.code);
-        return { ok: false, code: c === "OTHER_SHOP" || c === "INVALID_CODE" ? c : "NOT_FOUND" };
-      }
-      const [cardId] = mergeServerCards([data.card]);
-      return { ok: true, cardId, stampedRecently: Boolean(data.stampedRecently) };
+  /** A card as the server sees it after something happened at the counter */
+  const applyServerCard = useCallback<AppStateContextValue["applyServerCard"]>(
+    (row, visited = false) => {
+      const [id] = mergeServerCards([row]);
+      if (id && visited) setDueCardIds((prev) => (prev ? prev.filter((x) => x !== id) : prev));
     },
-    [cards, isOwnerAuthenticated, mergeServerCards],
+    [mergeServerCards],
   );
 
   const markWhatsappReminded = useCallback<AppStateContextValue["markWhatsappReminded"]>(
@@ -1606,38 +1380,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const errCode = (e: { message?: string } | null | undefined, fallback = "FAILED") =>
     e?.message?.match(/[A-Z_]{6,}/)?.[0] ?? fallback;
-
-  const redeemGift = useCallback<AppStateContextValue["redeemGift"]>(
-    async ({ cardId, giftId }) => {
-      const card = cards.find((c) => c.id === cardId);
-      const biz = businesses.find((b) => b.id === card?.businessId);
-      const gift = biz?.gifts?.find((g) => g.id === giftId);
-      if (!card || !gift) return { ok: false, code: "GIFT_NOT_FOUND" };
-      if (card.currentStamps < gift.cost) return { ok: false, code: "NOT_ENOUGH_STAMPS" };
-      const sb = getBrowserSupabase();
-      if (sb && isOwnerAuthenticated && isLiveCardId(cardId)) {
-        const { data, error } = await sb.rpc("owner_redeem_gift", { p_card_id: cardId, p_gift_id: giftId });
-        if (error || !data?.ok) return { ok: false, code: data?.code ?? errCode(error) };
-        setCards((prev) =>
-          prev.map((c) =>
-            c.id === cardId
-              ? { ...c, currentStamps: Number(data.current_stamps), totalRewardsRedeemed: c.totalRewardsRedeemed + 1 }
-              : c,
-          ),
-        );
-        return { ok: true };
-      }
-      setCards((prev) =>
-        prev.map((c) =>
-          c.id === cardId
-            ? { ...c, currentStamps: c.currentStamps - gift.cost, totalRewardsRedeemed: c.totalRewardsRedeemed + 1 }
-            : c,
-        ),
-      );
-      return { ok: true };
-    },
-    [cards, businesses, isOwnerAuthenticated],
-  );
 
   const applyFeatures = useCallback((feats: FeatureFlags) => {
     setFeatures(feats);
@@ -1851,7 +1593,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         workspaceTotals,
         dueCardIds,
         searchCards,
-        findCardByCode,
+        applyServerCard,
         markWhatsappReminded,
         deleteRecentCustomers,
         getOverview,
@@ -1873,9 +1615,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         enrollCustomerDemo,
         addCustomerManuallyDemo,
         deleteCustomerCardDemo,
-        issueStampDemo,
-        redeemRewardDemo,
-        redeemGift,
         features,
         planInfo,
         switches,

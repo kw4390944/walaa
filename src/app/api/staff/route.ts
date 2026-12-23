@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { STAFF_EMAIL_DOMAIN, isValidEmail, normalizeEmail } from "@/lib/staff";
+import { passwordProblem } from "@/lib/password";
+import { reportServerError } from "@/lib/report-error-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,7 +62,9 @@ export async function POST(request: Request) {
   }
 
   const password = body.action === "email" ? "" : String(body.password ?? "");
-  if (body.action !== "email" && (password.length < 8 || password.length > 72)) return fail("WEAK_PASSWORD");
+  if (body.action !== "email" && passwordProblem(password, { email: body.action === "create" ? body.email : null })) {
+    return fail("WEAK_PASSWORD");
+  }
 
   if (body.action === "create") {
     const email = readEmail(body.email);
@@ -78,6 +82,7 @@ export async function POST(request: Request) {
     });
     if (createErr || !created?.user) {
       const problem = emailProblem(createErr);
+      if (!problem) await reportServerError(createErr ?? new Error("createUser: no user"), { area: "staff", detail: "create" });
       return fail(problem ?? "CREATE_FAILED", problem === "EMAIL_TAKEN" ? 409 : problem ? 400 : 500);
     }
 
@@ -112,12 +117,16 @@ export async function POST(request: Request) {
       const { error: emailErr } = await db.auth.admin.updateUserById(String(userId), { email, email_confirm: true });
       if (emailErr) {
         const problem = emailProblem(emailErr);
+        if (!problem) await reportServerError(emailErr, { area: "staff", detail: "email" });
         return fail(problem ?? "UPDATE_FAILED", problem === "EMAIL_TAKEN" ? 409 : problem ? 400 : 500);
       }
       return NextResponse.json({ ok: true });
     }
     const { error: updErr } = await db.auth.admin.updateUserById(String(userId), { password });
-    if (updErr) return fail("UPDATE_FAILED", 500);
+    if (updErr) {
+      await reportServerError(updErr, { area: "staff", detail: "password" });
+      return fail("UPDATE_FAILED", 500);
+    }
     return NextResponse.json({ ok: true });
   }
 

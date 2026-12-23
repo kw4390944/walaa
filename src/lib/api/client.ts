@@ -1,6 +1,6 @@
 import { getBrowserSupabase } from "@/lib/supabase-live";
 
-export type RpcResult<T> = { ok: true; data: T } | { ok: false; code: string };
+export type RpcResult<T> = { ok: true; data: T } | { ok: false; code: string; data?: Record<string, unknown> };
 
 /**
  * Call a database function and get one shape back, whatever went wrong.
@@ -19,7 +19,7 @@ export async function callRpc<T = Record<string, unknown>>(
       return { ok: false, code: known ? known[0] : "NETWORK" };
     }
     if (data && typeof data === "object" && (data as { ok?: unknown }).ok === false) {
-      return { ok: false, code: String((data as { code?: unknown }).code ?? "FAILED") };
+      return { ok: false, code: String((data as { code?: unknown }).code ?? "FAILED"), data: data as Record<string, unknown> };
     }
     return { ok: true, data: data as T };
   } catch {

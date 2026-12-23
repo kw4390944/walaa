@@ -870,6 +870,13 @@ BEGIN
     RETURN jsonb_build_object('ok', FALSE, 'code', 'INVALID_PHONE');
   END IF;
 
+  -- A shop that hasn't written its gift yet has nothing to promise
+  IF NOT public.walaa_has_feature(v_biz_id, 'service_stamps')
+     AND EXISTS (SELECT 1 FROM public.loyalty_programs p WHERE p.business_id = v_biz_id AND p.is_active
+                 AND btrim(COALESCE(p.reward_title_ar, '')) = '' AND btrim(COALESCE(p.reward_title, '')) = '') THEN
+    RETURN jsonb_build_object('ok', FALSE, 'code', 'GIFT_NOT_SET');
+  END IF;
+
   -- The person is shared by all shops, the name is not
   INSERT INTO public.customers (phone_e164) VALUES (v_phone)
   ON CONFLICT (phone_e164) DO UPDATE SET updated_at = NOW()
@@ -943,6 +950,24 @@ BEGIN
     'lastStampAt', public.walaa_last_stamp_at(v_lc.id),
     'stampedRecently', public.walaa_cooldown_left(v_lc.id) > 0
   );
+END;
+$$;
+
+-- One customer by the card's id (the "stamp" button on the customer's page)
+CREATE OR REPLACE FUNCTION public.staff_get_card(p_card_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $$
+DECLARE
+  v_biz_id UUID := public.walaa_require('stamp', 'redeem');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.loyalty_cards WHERE id = p_card_id AND business_id = v_biz_id) THEN
+    RETURN jsonb_build_object('ok', FALSE, 'code', 'CARD_NOT_FOUND');
+  END IF;
+  RETURN jsonb_build_object('ok', TRUE, 'card', public.walaa_counter_card(p_card_id));
 END;
 $$;
 
@@ -1229,7 +1254,7 @@ BEGIN
     'owner_issue_stamp(uuid, boolean, text, jsonb, boolean, text)', 'staff_scan_stamp(text, jsonb, boolean, text)',
     'owner_redeem_reward(uuid, uuid, text)', 'owner_redeem_gift(uuid, uuid, text)', 'owner_undo_transaction(uuid)',
     'owner_get_stamp_token_status(text)', 'owner_add_customer(text, text, boolean)', 'owner_find_card_by_code(text)',
-    'owner_search_cards(text, int, int)', 'staff_my_day()',
+    'owner_search_cards(text, int, int)', 'staff_my_day()', 'staff_get_card(uuid)',
     'owner_update_staff(uuid, text, text, jsonb, boolean, uuid, boolean)'] LOOP
     EXECUTE format('REVOKE EXECUTE ON FUNCTION public.%s FROM PUBLIC, anon', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO authenticated', f);
