@@ -1,5 +1,5 @@
 import { stampWord } from "./counter-text";
-import type { Business, FeatureFlags, FeatureKey, ShopGift, ShopService } from "./types";
+import type { Branch, Business, FeatureFlags, FeatureKey, ShopGift, ShopService } from "./types";
 
 export const FEATURE_KEYS: FeatureKey[] = ["menu", "service_stamps", "staff", "reminders"];
 
@@ -111,6 +111,7 @@ export function parsePublicExtras(b: Record<string, unknown>): {
   referralEnabled: boolean;
   logoUrl: string | null;
   doubleStampDay: number | null;
+  branches: Branch[];
 } {
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   // These become links on the customer's page: web addresses only
@@ -123,6 +124,13 @@ export function parsePublicExtras(b: Record<string, unknown>): {
     googleReviewUrl: link(b.googleReviewUrl),
     logoUrl: logoFrom(b.logoUrl),
     doubleStampDay: typeof b.doubleStampDay === "number" ? b.doubleStampDay : null,
+    branches: (Array.isArray(b.branches) ? (b.branches as Record<string, unknown>[]) : []).map((x) => ({
+      id: String(x.id),
+      name: String(x.name ?? ""),
+      main: x.main === true,
+      phone: text(x.phone),
+      mapUrl: link(x.mapUrl),
+    })),
     // A stopped shop takes no friends
     referralEnabled: b.referralEnabled === true && b.active !== false,
     oldSlugs: Array.isArray(b.oldSlugs) ? b.oldSlugs.map(String) : [],

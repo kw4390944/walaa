@@ -91,3 +91,33 @@ export function describeLateness(expectedIso: string, locale: Locale) {
   if (ar) return `متأخر ${dayWord(days)}`;
   return `${days} days late`;
 }
+
+/** "6 م" / "6 PM", for a whole hour of the day */
+export function formatHour(hour: number, locale: Locale) {
+  const h = hour % 12 || 12;
+  return locale === "ar" ? `${h} ${hour < 12 ? "ص" : "م"}` : `${h} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+/** One, two, few, many: "زيارة", "زيارتين", "3 زيارات", "11 زيارة" */
+export function visitWord(n: number, locale: Locale) {
+  if (locale !== "ar") return n === 0 ? "no visits" : `${n} visit${n === 1 ? "" : "s"}`;
+  if (n === 0) return "مفيش زيارات";
+  if (n === 1) return "زيارة واحدة";
+  if (n === 2) return "زيارتين";
+  return n <= 10 ? `${n} زيارات` : `${n} زيارة`;
+}
+
+const dateOf = (day: string, locale: Locale, o: Intl.DateTimeFormatOptions) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString(locale === "ar" ? "ar-EG" : "en-GB", { timeZone: "UTC", ...o });
+
+/** Two YYYY-MM-DD days: "من ١٩ لـ ٢٥ ديسمبر" / "19 to 25 December" */
+export function formatDayRange(from: string, to: string, locale: Locale) {
+  const last = dateOf(to, locale, { day: "numeric", month: "long" });
+  const first = dateOf(from, locale, from.slice(0, 7) === to.slice(0, 7) ? { day: "numeric" } : { day: "numeric", month: "long" });
+  return locale === "ar" ? `من ${first} لـ ${last}` : `${first} to ${last}`;
+}
+
+/** "ديسمبر ٢٠٢٦" */
+export function formatMonth(day: string, locale: Locale) {
+  return dateOf(day, locale, { month: "long", year: "numeric" });
+}

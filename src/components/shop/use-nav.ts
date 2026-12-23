@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CreditCard, History, LayoutGrid, MoreHorizontal, QrCode, Sparkles, Store, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Bell, ChartColumn, CreditCard, History, LayoutGrid, MapPinned, MoreHorizontal, QrCode, Sparkles, Store, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 
@@ -18,7 +18,7 @@ export interface NavItem {
  * The phone's bar holds `bar` (stamp in the middle); the "More" page lists `rest`.
  */
 export function useDashboardNav() {
-  const { locale, viewer, can, features } = useAppState();
+  const { locale, viewer, can, features, isLiveSupabase } = useAppState();
   const ar = locale === "ar";
   const t = getCopy(locale);
   const isOwner = viewer.kind === "owner";
@@ -30,10 +30,13 @@ export function useDashboardNav() {
   const stamp = item("/dashboard/stamp", t.screens.staff, ar ? "ختم" : "Stamp", Sparkles, can("stamp") || can("redeem") || can("add_customers"));
   const card = item("/dashboard/program", ar ? "الكارت" : "Card", ar ? "الكارت" : "Card", CreditCard, can("edit_settings"));
   const rest = [
+    // The sample shop has no visits to count
+    item("/dashboard/reports", ar ? "التقارير" : "Reports", "", ChartColumn, isLiveSupabase && can("view_reports")),
     item("/dashboard/poster", ar ? "البوستر" : "Poster", "", QrCode, can("edit_settings")),
     item("/dashboard/reminders", t.dashboard.reminders, "", Bell, features.reminders && (can("send_reminders") || can("edit_settings"))),
     item("/dashboard/menu", ar ? "المنيو والهدايا" : "Menu & gifts", "", UtensilsCrossed, menuOn && can("edit_settings")),
     item("/dashboard/team", ar ? "الفريق" : "Team", "", UserCog, isOwner && features.staff),
+    item("/dashboard/branches", ar ? "الفروع" : "Branches", "", MapPinned, isLiveSupabase && isOwner),
     item("/dashboard/activity", ar ? "سجل النشاط" : "Activity log", "", History, can("view_reports")),
     item("/dashboard/account", isOwner ? (ar ? "حسابي" : "My account") : ar ? "بيانات المحل" : "Shop details", "", isOwner ? UserRound : Store, isOwner || can("edit_settings")),
   ].filter((n) => n.show);

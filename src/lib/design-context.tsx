@@ -1145,6 +1145,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       active: raw.active !== false,
       hasLogin: Boolean(raw.hasLogin),
       createdAt: String(raw.createdAt ?? ""),
+      branchId: (raw.branchId as string | null) ?? null,
       lastActionAt: (raw.lastActionAt as string | null) ?? null,
       stampsToday: Number(raw.stampsToday ?? 0),
     };

@@ -25,6 +25,7 @@ import {
   type StampDone,
 } from "@/lib/api/staff";
 import type { Business, ServicePick } from "@/lib/types";
+import { MyBranch } from "./branches/my-branch";
 import { CustomerPanel, personName, readyGifts, type ReadyGift } from "./counter/customer-panel";
 import { feedback, listenForFirstTap } from "./counter/feedback";
 import { FindCustomer } from "./counter/find-customer";
@@ -400,6 +401,7 @@ export function StaffView({ business: businessProp }: { business?: Business; emb
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3" data-testid="counter">
       <h1 className="sr-only">{ar ? "الختم" : "Stamp"}</h1>
+      <MyBranch />
 
       {canScan && (
         <QrCamera active={panel?.kind !== "code"} onSee={onSee} onUseNumber={() => setPanel({ kind: "find" })} locale={locale}>

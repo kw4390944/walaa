@@ -3,10 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Copy, KeyRound, Loader2, MessageCircle, Plus, Power, RefreshCw, ShieldCheck, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { moveStaff } from "@/lib/api/branches";
 import { useAppState } from "@/lib/design-context";
 import { PERMISSION_LABELS, STAFF_PERMISSIONS, isValidEmail, normalizeEmail } from "@/lib/staff";
 import { formatDayTime } from "@/lib/time-format";
-import type { Locale, StaffPermission, StaffRole, TeamList, TeamMember } from "@/lib/types";
+import { useBranches } from "@/lib/use-branches";
+import type { Branch, Locale, StaffPermission, StaffRole, TeamList, TeamMember } from "@/lib/types";
 
 const ROLE_LABEL: Record<StaffRole, { ar: string; en: string; hintAr: string; hintEn: string }> = {
   cashier: { ar: "كاشير", en: "Cashier", hintAr: "يختم ويسلّم الهدايا ويسجّل زباين", hintEn: "Stamps, gifts and new customers" },
@@ -185,6 +187,19 @@ function RolePicker({ value, onChange, locale }: { value: StaffRole; onChange: (
   );
 }
 
+function BranchPicker({ id, branches, value, disabled, onChange, locale }: { id: string; branches: Branch[]; value: string; disabled?: boolean; onChange: (branch: string) => void; locale: Locale }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-bold text-[var(--ink)]">{locale === "ar" ? "الفرع" : "Branch"}</label>
+      <select id={id} data-testid="staff-branch" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className="field-input h-12 w-full px-4 text-base font-bold">
+        {branches.map((b) => (
+          <option key={b.id} value={b.id}>{b.name}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function samePerms(a: Record<StaffPermission, boolean>, b: Record<StaffPermission, boolean>) {
   return STAFF_PERMISSIONS.every((p) => a[p] === b[p]);
 }
@@ -211,10 +226,20 @@ function MemberRow({
   const [email, setEmail] = useState(m.email ?? "");
   const [emailSaved, setEmailSaved] = useState(false);
   const login = m.email ?? m.username;
+  const { branches } = useBranches();
+  const branch = branches.find((b) => b.id === m.branchId) ?? branches[0];
   const isOwner = m.role === "owner";
   const dirty = role !== (m.staffRole ?? "cashier") || !samePerms(perms, m.permissions);
   const custom = !isOwner && !samePerms(m.permissions, presets[m.staffRole ?? "cashier"]);
 
+  const move = async (to: string) => {
+    setBusy("branch");
+    setError(null);
+    const r = await moveStaff(m.id, to);
+    setBusy(null);
+    if (!r.ok) return setError(errorText(r.code, locale));
+    onChanged({ ...m, branchId: to });
+  };
   const save = async () => {
     setBusy("save");
     setError(null);
@@ -277,6 +302,7 @@ function MemberRow({
                   login ? <span key="u" dir="ltr">{login}</span> : null,
                   `${login ? " · " : ""}${ar ? ROLE_LABEL[m.staffRole ?? "cashier"].ar : ROLE_LABEL[m.staffRole ?? "cashier"].en}`,
                   custom ? (ar ? " (معدّل)" : " (custom)") : "",
+                  branch ? ` · ${branch.name}` : "",
                   !m.active ? (ar ? " · متوقف" : " · off") : "",
                 ]}
           </p>
@@ -306,6 +332,9 @@ function MemberRow({
               {ar ? "آخر ختم: " : "Last stamp: "}
               {formatDayTime(m.lastActionAt, locale)}
             </p>
+          )}
+          {branch && (
+            <BranchPicker id={`staff-branch-${m.id}`} branches={branches} value={branch.id} disabled={busy !== null} onChange={(to) => void move(to)} locale={locale} />
           )}
           {m.hasLogin && (
             <form onSubmit={(e) => void saveEmail(e)} noValidate>
@@ -413,6 +442,8 @@ function AddStaffForm({
   const [password, setPassword] = useState(makePassword);
   const [role, setRole] = useState<StaffRole>("cashier");
   const [perms, setPerms] = useState(presets.cashier);
+  const { branches } = useBranches();
+  const [branch, setBranch] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -425,9 +456,13 @@ function AddStaffForm({
     if (password.length < 8) return setError(errorText("WEAK_PASSWORD", locale));
     setBusy(true);
     const r = await state.createStaff({ name: name.trim(), email: login, password, staffRole: role, permissions: perms });
-    setBusy(false);
-    if (!r.ok) return setError(errorText(r.code, locale));
-    onAdded(r.member, password);
+    if (!r.ok) {
+      setBusy(false);
+      return setError(errorText(r.code, locale));
+    }
+    // New people start in the first branch; if the move fails, the list shows where they are
+    const moved = branch && branch !== branches[0]?.id ? await moveStaff(r.member.id, branch) : null;
+    onAdded({ ...r.member, branchId: moved?.ok ? branch : (branches[0]?.id ?? null) }, password);
   };
 
   return (
@@ -460,6 +495,7 @@ function AddStaffForm({
           </button>
         </div>
       </div>
+      {branches.length > 0 && <BranchPicker id="staff-branch" branches={branches} value={branch ?? branches[0].id} onChange={setBranch} locale={locale} />}
       <div>
         <p className="mb-1.5 text-sm font-bold text-[var(--ink)]">{ar ? "الدور" : "Role"}</p>
         <RolePicker value={role} onChange={(r) => { setRole(r); setPerms(presets[r]); }} locale={locale} />

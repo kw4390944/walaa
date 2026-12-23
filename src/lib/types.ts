@@ -37,6 +37,8 @@ export interface Business {
   googleReviewUrl?: string | null;
   /** The shop's own logo as a small picture (data:image/…), shown in place of the trade icon */
   logoUrl?: string | null;
+  /** Every branch, the first on top; empty for a shop with one place */
+  branches?: Branch[];
   /** Weekday (0 = Sunday, Cairo) when a visit counts as two stamps */
   doubleStampDay?: number | null;
   /** A customer whose friend joins gets a stamp too */
@@ -341,6 +343,16 @@ export type StaffPermission =
 
 export type StaffRole = "cashier" | "manager";
 
+/** One of the shop's places. Cards work in all of them. */
+export interface Branch {
+  id: string;
+  name: string;
+  /** The one the shop started with; it can't be closed */
+  main: boolean;
+  phone: string | null;
+  mapUrl: string | null;
+}
+
 export interface TeamMember {
   id: string;
   name: string;
@@ -353,6 +365,8 @@ export interface TeamMember {
   active: boolean;
   hasLogin: boolean;
   createdAt: string;
+  /** Null for a shop with one place */
+  branchId?: string | null;
   lastActionAt: string | null;
   stampsToday: number;
 }
