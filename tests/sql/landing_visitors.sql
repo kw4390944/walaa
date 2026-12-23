@@ -12,7 +12,7 @@ DECLARE
   v_new UUID := gen_random_uuid();
   a UUID := gen_random_uuid(); b UUID := gen_random_uuid(); c UUID := gen_random_uuid(); d UUID := gen_random_uuid();
   a1 UUID := gen_random_uuid(); a2 UUID := gen_random_uuid(); b1 UUID := gen_random_uuid(); c1 UUID := gen_random_uuid(); d1 UUID := gen_random_uuid();
-  r JSONB; l JSONB; f TEXT; v_noon TIMESTAMPTZ := (walaa_cairo_day()::timestamp) AT TIME ZONE 'Africa/Cairo';
+  r JSONB; l JSONB; f TEXT;
 BEGIN
   DELETE FROM landing_visits; DELETE FROM landing_links;
 
@@ -42,7 +42,9 @@ BEGIN
   PERFORM public_start_ping(c1, c, 'tiktok', NULL, 99, -4, ARRAY['faq-1']);
   PERFORM public_start_ping(c1, c, 'tiktok', NULL, 1, 1, ARRAY['lang']);
   PERFORM public_start_ping(d1, d, 'google', NULL, 1, 1, '{}', TRUE);
-  UPDATE landing_visits SET started_at = v_noon - INTERVAL '24 hours' WHERE id = d1;
+  UPDATE landing_visits SET started_at = NOW() - INTERVAL '24 hours 1 second' WHERE id = d1;
+  -- a's first visit is the older one (in one transaction both would carry the same time)
+  UPDATE landing_visits SET started_at = NOW() - INTERVAL '1 second' WHERE id = a1;
   -- Another browser can't write in someone's visit
   PERFORM public_start_ping(c1, b, 'google', NULL, 7, 7, ARRAY['signup']);
   ASSERT (SELECT clicks = ARRAY['faq-1', 'lang'] AND reached = 7 AND at_section = 1 AND source = 'tiktok' FROM landing_visits WHERE id = c1);

@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:sql": "bash tests/sql.sh",
+    "test:flows": "bash tests/e2e/run.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -34,6 +36,8 @@
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.5",
     "@types/web-push": "^3.6.4",
+    "pg": "^8.23.1",
+    "playwright": "^1.63.0",
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3",
     "vitest": "^5.1.2"
