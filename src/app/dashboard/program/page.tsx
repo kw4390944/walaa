@@ -10,6 +10,7 @@ import { QrCodeSvg } from "@/components/qr-code";
 import { NumberField } from "@/components/number-field";
 import { OwnerAccount } from "@/components/owner-account";
 import { FirstStampSwitch } from "@/components/first-stamp-switch";
+import { ShopContact } from "@/components/shop-contact";
 import { FeatureSwitches } from "@/components/feature-switches";
 
 export default function ProgramSettingsPage() {
@@ -139,6 +140,7 @@ export default function ProgramSettingsPage() {
             <span>{saved ? t.dashboard.saved : t.dashboard.saveChanges}</span>
           </button>
 
+          <ShopContact />
           <FirstStampSwitch />
 
           {/* Shop Join QR Card */}

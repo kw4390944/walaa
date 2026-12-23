@@ -22,6 +22,7 @@ export function FinalPhone() {
       <div className={`${s.heroPhone} ${s.finalPhone}`}>
         <div className={s.heroCard}>
           <LoyaltyCard
+            showCount
             business={shop}
             currentStamps={5}
             rewardsAvailable={1}

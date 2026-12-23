@@ -239,3 +239,11 @@ export function applyStampTransition(
     rewardUnlocked: false,
   };
 }
+
+/** The web address inside a pasted text ("My shop https://maps…"), with https in front when it was left out. */
+export function linkFrom(text: string): string {
+  const t = text.trim();
+  if (!t) return "";
+  const found = /https?:\/\/\S+/i.exec(t)?.[0] ?? t;
+  return found.replace(/^http:\/\//i, "https://").replace(/^(?!https:\/\/)(?=[a-z0-9-]+(\.[a-z0-9-]+)+)/i, "https://");
+}

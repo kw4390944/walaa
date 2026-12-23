@@ -109,6 +109,7 @@ export function CardDemo() {
         <div className={s.heroPhone}>
           <div className={s.heroCard}>
             <LoyaltyCard
+              showCount
               business={exampleShop(type, c.types[type], c.cardLine)}
               currentStamps={stamps}
               rewardsAvailable={full ? 1 : 0}

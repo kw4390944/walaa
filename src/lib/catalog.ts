@@ -1,3 +1,4 @@
+import { stampWord } from "./counter-text";
 import type { Business, FeatureFlags, FeatureKey, ShopGift, ShopService } from "./types";
 
 export const FEATURE_KEYS: FeatureKey[] = ["menu", "service_stamps", "staff", "reminders"];
@@ -97,14 +98,39 @@ export function parsePublicExtras(b: Record<string, unknown>): {
   gifts: ShopGift[];
   oldSlugs: string[];
   takesCards: boolean;
+  phone: string | null;
+  mapUrl: string | null;
+  openingHours: string | null;
+  openingHoursAr: string | null;
+  googleReviewUrl: string | null;
 } {
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  // These become links on the customer's page: web addresses only
+  const link = (v: unknown) => (/^https?:\/\//i.test(text(v) ?? "") ? text(v) : null);
   return {
+    phone: text(b.phone),
+    mapUrl: link(b.mapUrl),
+    openingHours: text(b.openingHours),
+    openingHoursAr: text(b.openingHoursAr),
+    googleReviewUrl: link(b.googleReviewUrl),
     oldSlugs: Array.isArray(b.oldSlugs) ? b.oldSlugs.map(String) : [],
     takesCards: b.takesCards !== false && b.active !== false,
     stampMode: b.stampMode === "service" ? "service" : "visit",
     menu: parseServices(b.menu),
     gifts: parseGifts(b.gifts),
   };
+}
+
+/** What is left before the gift: "باقي زيارة واحدة", "باقي زيارتين", "باقي 5 زيارات", "باقي 11 زيارة" */
+export function visitsLeft(n: number, locale: "ar" | "en"): string {
+  if (locale !== "ar") return `${n} visit${n === 1 ? "" : "s"} left`;
+  if (n === 1) return "باقي زيارة واحدة";
+  if (n === 2) return "باقي زيارتين";
+  return n >= 3 && n <= 10 ? `باقي ${n} زيارات` : `باقي ${n} زيارة`;
+}
+
+export function stampsLeft(n: number, locale: "ar" | "en"): string {
+  return locale === "ar" ? `باقي ${n === 1 ? "ختم واحد" : stampWord(n, locale)}` : `${stampWord(n, locale)} left`;
 }
 
 /** "3 / 6" in visit mode, "14 stamps" in stamps-per-service mode */

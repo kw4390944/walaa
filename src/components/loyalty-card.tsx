@@ -7,7 +7,7 @@ import { BrandMark, StampShape } from "./brand-mark";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
-import { affordableGifts, nextGift } from "@/lib/catalog";
+import { affordableGifts, nextGift, stampsLeft, visitsLeft } from "@/lib/catalog";
 import type { Business, DesignDirection, Locale } from "@/lib/types";
 
 interface LoyaltyCardProps {
@@ -17,9 +17,17 @@ interface LoyaltyCardProps {
   direction: DesignDirection;
   locale: Locale;
   highlightNewest?: boolean;
+  /** Stamps from this one on were given just now: they come down on the card */
+  newFrom?: number;
+  /** Landing page examples also spell out "3 of 5" */
+  showCount?: boolean;
   /** Shown instead of the trade icon (landing page examples) */
   logo?: React.ComponentType<{ className?: string }>;
 }
+
+/** A stamp on its way down, and on the card */
+const LANDING = { scale: 2.6, rotate: -22, opacity: 0 };
+const LANDED = { scale: 1, rotate: 0, opacity: 1 };
 
 /**
  * The customer's card: purple with yellow scalloped stamps carrying the shop's own
@@ -31,6 +39,8 @@ export function LoyaltyCard({
   rewardsAvailable,
   locale,
   highlightNewest = false,
+  newFrom,
+  showCount = false,
   logo: Logo,
 }: LoyaltyCardProps) {
   const reduced = useReducedMotion();
@@ -53,11 +63,9 @@ export function LoyaltyCard({
 
   const slots = Array.from({ length: business.stampsRequired }, (_, idx) => idx < currentStamps);
 
-  const remainingText = hasReward
+  const remainingText = hasReward || remaining === 0
     ? t.card.rewardReady
-    : remaining === 1
-      ? t.card.remainingSingle
-      : t.card.remainingMany.replace("{n}", String(remaining));
+    : visitsLeft(remaining, locale);
 
   const gridColsClass =
     business.stampsRequired <= 4
@@ -132,7 +140,7 @@ export function LoyaltyCard({
               </p>
               <motion.p
                 key={currentStamps}
-                initial={highlightNewest && !reduced ? { scale: 0.8, opacity: 0.5 } : false}
+                initial={(highlightNewest || newFrom !== undefined) && !reduced ? { scale: 0.8, opacity: 0.5 } : false}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={springs.bouncy}
                 className="tnum mt-1 text-5xl font-extrabold leading-none text-white"
@@ -141,7 +149,23 @@ export function LoyaltyCard({
                 {currentStamps}
               </motion.p>
             </div>
-            <IndustryStampSeal category={business.category} className="h-10 w-10 text-[#D9C8F2]" />
+            {newFrom !== undefined && currentStamps > newFrom ? (
+              <motion.span
+                key={`${newFrom}-${currentStamps}`}
+                data-testid="landed-stamp"
+                initial={reduced ? false : LANDING}
+                animate={LANDED}
+                transition={{ ...springs.bouncy, delay: 0.3 }}
+                className="relative flex h-16 w-16 items-center justify-center"
+              >
+                <StampShape className="absolute inset-0 h-full w-full" />
+                <span dir="ltr" className="tnum relative text-xl font-extrabold text-[#2A1140]">
+                  +{currentStamps - newFrom}
+                </span>
+              </motion.span>
+            ) : (
+              <IndustryStampSeal category={business.category} className="h-10 w-10 text-[#D9C8F2]" />
+            )}
           </div>
           <div
             className="mt-5 h-3 w-full overflow-hidden rounded-full"
@@ -166,8 +190,8 @@ export function LoyaltyCard({
                 : "Collect stamps with every service"
               : upcoming
                 ? isRtl
-                  ? `باقي ${toGo} ختم على ${upcoming.title}`
-                  : `${toGo} more for ${upcoming.title}`
+                  ? `${stampsLeft(toGo, locale)} على ${upcoming.title}`
+                  : `${stampsLeft(toGo, locale)} for ${upcoming.title}`
                 : isRtl
                   ? "تقدر تاخد أي هدية دلوقتي"
                   : "Every gift is unlocked"}
@@ -181,12 +205,14 @@ export function LoyaltyCard({
         <div className={cn("grid gap-2.5 sm:gap-3", gridColsClass)}>
           {slots.map((filled, idx) => {
             const animatePop = highlightNewest && filled && !reduced;
+            const lands = newFrom !== undefined && filled && idx >= newFrom;
             return (
               <motion.div
                 key={`${business.id}-${idx}-${filled}`}
-                initial={animatePop ? { scale: 0.76, opacity: 0.55 } : false}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ ...springs.bouncy, delay: animatePop ? idx * 0.035 : 0 }}
+                data-testid={lands ? "landed-stamp" : undefined}
+                initial={reduced ? false : lands ? LANDING : animatePop ? { scale: 0.76, opacity: 0.55 } : false}
+                animate={LANDED}
+                transition={{ ...springs.bouncy, delay: lands ? 0.3 + (idx - newFrom) * 0.18 : animatePop ? idx * 0.035 : 0 }}
                 aria-label={filled ? `Stamp ${idx + 1} collected` : `Stamp ${idx + 1} remaining`}
                 style={filled ? { color: "#2A1140" } : { color: "#D9C8F2", border: "1.5px dashed rgba(217, 200, 242, 0.6)" }}
                 className="relative flex aspect-square items-center justify-center rounded-full"
@@ -211,7 +237,17 @@ export function LoyaltyCard({
           })}
         </div>
 
-        {/* Crisp Progress Readout */}
+        {/* What is left, once */}
+        {!showCount && (
+          <p
+            data-testid="visits-left"
+            style={{ color: hasReward ? "#6EE7B7" : "#FFC629" }}
+            className="mt-5 text-center text-2xl font-extrabold"
+          >
+            {remainingText}
+          </p>
+        )}
+        {showCount && (
         <div className="mt-5 flex items-baseline justify-between gap-2">
           <p className="text-base font-bold text-white">
             {isRtl ? (
@@ -235,6 +271,7 @@ export function LoyaltyCard({
             {remainingText}
           </p>
         </div>
+        )}
       </div>
       )}
 

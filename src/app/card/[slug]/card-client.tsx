@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
 import { parsePublicExtras } from "@/lib/catalog";
+import { stampWord } from "@/lib/counter-text";
 import {
   CARD_TOKEN_RE,
   applyCardManifest,
@@ -17,6 +18,7 @@ import {
 } from "@/lib/card-storage";
 import { CustomerCardView } from "@/components/customer-card-view";
 import type { Business, BusinessCategory, LoyaltyCardRecord } from "@/lib/types";
+import { getCardVersion } from "@/lib/api/card";
 import { flushPushQueue } from "@/lib/push-client";
 
 function mapRemoteBusiness(b: Record<string, unknown>): Business {
@@ -47,6 +49,12 @@ function mapRemoteBusiness(b: Record<string, unknown>): Business {
   };
 }
 
+function mapLastGift(raw: unknown): LoyaltyCardRecord["lastGift"] {
+  if (!raw || typeof raw !== "object") return null;
+  const g = raw as Record<string, unknown>;
+  return { id: String(g.id), at: String(g.at), title: String(g.title ?? ""), titleAr: String(g.titleAr ?? g.title ?? "") };
+}
+
 function mapRemoteCard(c: Record<string, unknown>): LoyaltyCardRecord {
   return {
     id: String(c.id),
@@ -63,8 +71,22 @@ function mapRemoteCard(c: Record<string, unknown>): LoyaltyCardRecord {
     reminderStatus: "scheduled",
     daysSinceLastVisit: 0,
     pending: Boolean(c.pending),
+    stampsRequired: c.stampsRequired ? Number(c.stampsRequired) : undefined,
+    rewards: Array.isArray(c.rewards)
+      ? c.rewards.map((r: Record<string, unknown>) => ({
+          id: String(r.id),
+          title: String(r.title ?? ""),
+          titleAr: String(r.titleAr ?? r.title ?? ""),
+        }))
+      : undefined,
+    lastGift: mapLastGift(c.lastGift),
   };
 }
+
+/** How often an open card looks for a new stamp: at the counter, and left open for long */
+const FAST_MS = 4_000;
+const SLOW_MS = 15_000;
+const BUSY_MS = 5 * 60_000;
 
 type Banner = { tone: "success" | "warning"; text: string } | null;
 
@@ -76,29 +98,16 @@ function claimBanner(
   delta = 1,
   gift: string | null = null,
 ): Banner {
-  if (ok && (gift || delta > 1)) {
-    // Stamps per service: say how many, and the gift it unlocked
-    return {
-      tone: "success",
-      text: gift
-        ? ar
-          ? `+${delta} ختم ✓ — تقدر تاخد ${gift} 🎁`
-          : `+${delta} stamps ✓ — ${gift} is ready 🎁`
-        : ar
-          ? `+${delta} ختم اتضافوا لرصيدك ✓`
-          : `+${delta} stamps added ✓`,
-    };
-  }
   if (ok) {
+    // A gift needs no words here: the card itself turns over
+    if (unlocked || gift) return null;
     return {
       tone: "success",
-      text: unlocked
-        ? ar
-          ? "مبروك! اكتملت بطاقتك ومكافأتك جاهزة الآن 🎁"
-          : "Congrats! Your reward is unlocked! 🎁"
-        : ar
-          ? "تم إضافة ختم الزيارة بنجاح ✓"
-          : "Visit stamp added ✓",
+      text: ar
+        ? delta === 1
+          ? "ختمك وصل"
+          : `${stampWord(delta, "ar")} وصلوا`
+        : `${stampWord(delta, "en")} added`,
     };
   }
   switch (code) {
@@ -107,37 +116,41 @@ function claimBanner(
       return {
         tone: "warning",
         text: ar
-          ? "الكود ده اتستخدم أو انتهى — اطلب من المحل يحدّث الكود وامسحه تاني"
-          : "This code was already used or expired — ask the shop to refresh it and scan again",
+          ? "الكود ده اتستخدم خلاص. صوّر الكود الجديد اللي على شاشة الكاشير."
+          : "This code was already used. Scan the new one on the cashier's screen.",
       };
     case "COOLDOWN_ACTIVE":
       return {
         tone: "warning",
         text: ar
-          ? "اتسجل لك ختم من شوية — الختم الجاي في زيارتك الجاية"
-          : "You were stamped just now — your next stamp comes on your next visit",
+          ? "لسه واخد ختم من شوية. الختم الجاي في زيارتك الجاية."
+          : "You were stamped just now. The next one comes on your next visit.",
       };
     case "INVALID_TOKEN":
       return {
         tone: "warning",
         text: ar
-          ? "الكود ده مش تبع المحل ده — امسح كود المحل اللي انت فيه"
-          : "This code belongs to a different shop — scan the code of the shop you're in",
+          ? "الكود ده تبع محل تاني. صوّر كود المحل اللي إنت فيه."
+          : "This code belongs to another shop. Scan the code of the shop you're in.",
       };
     default:
       return {
         tone: "warning",
         text: ar
-          ? "ماقدرناش نضيف الختم — اتأكد من النت وامسح الكود تاني"
-          : "Couldn't add the stamp — check your connection and scan again",
+          ? "الختم ماوصلش. اتأكد من النت وصوّر الكود تاني."
+          : "The stamp didn't arrive. Check your connection and scan again.",
       };
   }
 }
 
 export default function CustomerCardPage({ slug }: { slug: string }) {
   const router = useRouter();
-  const { businesses, isOwnerAuthenticated, locale } = useAppState();
+  const { businesses, isOwnerAuthenticated, authReady, locale } = useAppState();
   const localMatch = businesses.find((b) => b.slug === slug);
+
+  // An owner looking at their card: their shop arrives a moment after the page
+  const previewReady =
+    authReady || typeof window === "undefined" || new URLSearchParams(window.location.search).get("preview") !== "1";
 
   const [remoteBusiness, setRemoteBusiness] = useState<Business | null>(null);
   const [remoteCard, setRemoteCard] = useState<LoyaltyCardRecord | null>(null);
@@ -146,6 +159,8 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
   const [offlineSince, setOfflineSince] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  /** What the server called the card we are showing; undefined while it is only a saved copy */
+  const versionRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -170,6 +185,8 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
       setLoading(false);
       return;
     }
+
+    if (!savedToken && !previewReady) return;
 
     if (!savedToken) {
       router.replace(claimToken ? `/join/${slug}?claim=${encodeURIComponent(claimToken)}` : `/join/${slug}`);
@@ -251,6 +268,7 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
         const biz = data.business as Record<string, unknown>;
         const card = data.card as Record<string, unknown>;
         cacheCard(slug, biz, card);
+        versionRef.current = typeof data.version === "string" ? data.version : undefined;
         // The shop has a new address: its next code will look for the card there
         if (typeof biz.slug === "string" && biz.slug !== slug) saveCardToken(biz.slug, savedToken);
         setRemoteBusiness(mapRemoteBusiness(biz));
@@ -272,27 +290,67 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
     };
     // locale only affects banner wording; re-running would re-claim
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, localMatch, isOwnerAuthenticated, router, reloadKey]);
+  }, [slug, localMatch, isOwnerAuthenticated, previewReady, router, reloadKey]);
 
-  // Refresh the card when the app comes back to the foreground (e.g. reopened from home screen)
-  useEffect(() => {
-    if (!isSupabaseConfigured()) return;
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      const token = getSavedCardToken(slug);
-      const sb = getBrowserSupabase();
-      if (!token || !sb) return;
-      void sb.rpc("public_get_card_by_token", { p_qr_token: token }).then(({ data, error }) => {
-        if (error || !data?.ok || !data.card || !data.business) return;
-        cacheCard(slug, data.business, data.card);
-        setRemoteBusiness(mapRemoteBusiness(data.business));
-        setRemoteCard(mapRemoteCard(data.card));
-        setOfflineSince(null);
-      });
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+  const refresh = useCallback(async () => {
+    const token = getSavedCardToken(slug);
+    const sb = getBrowserSupabase();
+    if (!token || !sb) return;
+    const { data, error } = await sb.rpc("public_get_card_by_token", { p_qr_token: token });
+    if (error || !data?.ok || !data.card || !data.business) return;
+    cacheCard(slug, data.business, data.card);
+    versionRef.current = typeof data.version === "string" ? data.version : undefined;
+    setRemoteBusiness(mapRemoteBusiness(data.business));
+    setRemoteCard(mapRemoteCard(data.card));
+    setOfflineSince(null);
   }, [slug]);
+
+  // While the card is open it asks every few seconds whether anything changed, and only
+  // then downloads itself again. It stops when the screen goes off, and slows down when
+  // nobody has been stamped for a while.
+  const hasCard = Boolean(remoteCard);
+  useEffect(() => {
+    if (!isSupabaseConfigured() || !hasCard) return;
+    let stopped = false;
+    let timer: number | undefined;
+    let openedAt = Date.now();
+
+    const next = () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void look(), Date.now() - openedAt < BUSY_MS ? FAST_MS : SLOW_MS);
+    };
+    const look = async () => {
+      const token = getSavedCardToken(slug);
+      if (stopped || !token) return;
+      const res = await getCardVersion(token);
+      if (stopped) return;
+      if (res.ok && !res.data) {
+        // Deleted, or moved to a newer phone: opening it again sorts that out
+        setReloadKey((k) => k + 1);
+        return;
+      }
+      if (res.ok && res.data !== versionRef.current) {
+        openedAt = Date.now();
+        await refresh().catch(() => {});
+      }
+      next();
+    };
+    const onVisible = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState !== "visible") return;
+      openedAt = Date.now();
+      // Back from the pocket: the shop's own details may have changed too
+      void refresh().catch(() => {}).then(next);
+    };
+    next();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [slug, hasCard, refresh, reloadKey]);
 
   const isRtl = locale === "ar";
 
@@ -308,10 +366,10 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
     return (
       <main className="mx-auto flex min-h-[calc(100dvh-96px)] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <p className="text-lg font-bold text-[var(--ink)]">
-          {isRtl ? "ماقدرناش نفتح بطاقتك دلوقتي" : "We couldn't open your card right now"}
+          {isRtl ? "ماقدرناش نفتح كارتك دلوقتي" : "We couldn't open your card right now"}
         </p>
         <p style={{ color: "var(--ink-secondary)" }} className="text-sm font-medium">
-          {isRtl ? "بطاقتك محفوظة على الموبايل. اتأكد من النت وجرب تاني." : "Your card is saved on this phone. Check your connection and try again."}
+          {isRtl ? "كارتك محفوظ على الموبايل. اتأكد من النت وجرب تاني." : "Your card is saved on this phone. Check your connection and try again."}
         </p>
         <button
           type="button"
@@ -333,36 +391,24 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
   }
 
   const businessToShow = remoteBusiness ?? localMatch!;
-  const isOwnerPreview = !remoteCard && Boolean(localMatch);
 
   return (
-    <main>
+    <main className="overflow-x-clip">
       {offlineSince && (
         <p
           role="status"
           style={{ backgroundColor: "var(--bg-subtle)", color: "var(--ink-secondary)" }}
-          className="mx-auto mt-3 max-w-[408px] rounded-2xl px-4 py-2 text-center text-xs font-semibold"
+          className="mx-auto mt-3 w-[calc(100%-2rem)] max-w-[408px] rounded-2xl px-4 py-2.5 text-center text-sm font-semibold"
         >
           {isRtl
-            ? `أنت أوفلاين — دي آخر نسخة محفوظة (${new Date(offlineSince).toLocaleDateString("ar-EG")})`
-            : `You're offline — showing your last saved card (${new Date(offlineSince).toLocaleDateString("en-GB")})`}
-        </p>
-      )}
-      {remoteCard?.pending && !banner && (
-        <p
-          role="status"
-          data-testid="card-waiting"
-          style={{ backgroundColor: "var(--warning-soft)", color: "var(--warning)" }}
-          className="mx-auto mt-3 w-[calc(100%-2rem)] max-w-[408px] rounded-2xl px-4 py-3 text-center text-[15px] font-bold leading-relaxed"
-        >
-          {isRtl ? "كارتك مستني أول ختم. ورّي الكود للكاشير." : "Your card is waiting for its first stamp. Show the code to the cashier."}
+            ? `مفيش نت. ده كارتك زي ما كان يوم ${new Date(offlineSince).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })}`
+            : `You're offline. This is your card as of ${new Date(offlineSince).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`}
         </p>
       )}
       <CustomerCardView
-        businessSlug={businessToShow.slug}
-        externalBusiness={businessToShow}
-        externalCard={remoteCard ?? undefined}
-        ownerPreview={isOwnerPreview}
+        slug={slug}
+        business={businessToShow}
+        card={remoteCard}
         bannerMessage={banner?.text ?? null}
         bannerTone={banner?.tone ?? "success"}
       />

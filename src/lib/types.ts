@@ -29,6 +29,12 @@ export interface Business {
   oldSlugs?: string[];
   /** False: the shop is stopped or not ready, so nobody can join */
   takesCards?: boolean;
+  /** Contact details the owner filled in, shown on the customer's card */
+  phone?: string | null;
+  mapUrl?: string | null;
+  openingHours?: string | null;
+  openingHoursAr?: string | null;
+  googleReviewUrl?: string | null;
   remindersEnabled: boolean;
   inactivityDays: number;
   minDaysBetweenReminders: number;
@@ -143,7 +149,9 @@ export interface LoyaltyCardRecord {
   /** Stamps this card needs. Cards already started keep the number they began with */
   stampsRequired?: number;
   /** Gifts earned and not taken yet, with the name they had when earned */
-  rewards?: { id: string; title: string; titleAr: string; earnedAt: string }[];
+  rewards?: { id: string; title: string; titleAr: string; earnedAt?: string }[];
+  /** Customer page only: the last gift taken, for a few days */
+  lastGift?: { id: string; at: string; title: string; titleAr: string } | null;
   membershipId?: string;
   createdAt?: string;
   /** Joined from the poster and not stamped yet */
