@@ -76,5 +76,20 @@ Shops register through `/api/signup`, which refuses programs (Vercel BotID and a
 ```bash
 npm run typecheck
 npm test
+npm run test:sql     # the database rules, needs a local Postgres
+npm run test:flows   # register, join, staff sign-in, stamp, gift, in a real browser
 npm run build
 ```
+
+`.github/workflows/tests.yml` runs all of them on every push. To make a failure stop a release: Vercel → the project → Settings → Build and Deployment → Deployment Checks → Add Checks → GitHub → `tests`. From then on a push to `main` is built but only goes to the public address when the check passes.
+
+## Trial copy
+
+A second copy with made-up shops, to try a change before real shops get it. It needs its own Supabase project and its own Vercel project; nothing in it is shared with the live one.
+
+1. New Supabase project. Apply every file in `supabase/migrations` in number order, then `supabase/setup/trial_data.sql` (put a password in first; the file lists the logins).
+2. New Vercel project from this repository, production branch `staging`, with `NEXT_PUBLIC_STAGE=staging` (shows the yellow "trial copy" strip and keeps search engines out), the new project's `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, and `NEXT_PUBLIC_APP_URL` set to its own address. Leave the email, alerts and backup settings empty.
+3. To try a change: `git push origin <branch>:staging`, look at the trial address, then push `main`.
+4. A change with a new database file: apply the file to the trial project first.
+
+A free Supabase project goes to sleep after a week without use; "Restore" in its dashboard wakes it.
