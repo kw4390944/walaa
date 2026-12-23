@@ -100,6 +100,12 @@ SELECT pg_temp.is('nothing before the first stamp', pg_temp.card(pg_temp.g('ca')
 SELECT pg_temp.put('friend-1', (pg_temp.stamp('a', pg_temp.g('friend')))::TEXT);
 SELECT pg_temp.is('both have one', pg_temp.card(pg_temp.g('ca'), 'currentStamps') || pg_temp.card(pg_temp.g('friend'), 'currentStamps'), '11');
 SELECT pg_temp.is('not a visit', pg_temp.card(pg_temp.g('ca'), 'totalVisits'), '5');
+SELECT pg_temp.is('not a visit on her page', (public.owner_get_customer((SELECT id FROM public.loyalty_cards WHERE qr_token = pg_temp.g('ca')))->'months'->5->>'visits'), '5');
+-- She moves out of today, so only the friend was in the shop
+ALTER TABLE public.stamp_transactions DISABLE TRIGGER USER;
+UPDATE public.stamp_transactions SET created_at = created_at - interval '2 days' WHERE membership_id = pg_temp.mem(pg_temp.g('ca')) AND source <> 'referral';
+ALTER TABLE public.stamp_transactions ENABLE TRIGGER USER;
+SELECT pg_temp.is('not a visit in the day numbers', public.walaa_day_numbers(pg_temp.g('biz-a')::UUID, now() - interval '1 day', now() + interval '1 minute')->>'visits', '1');
 SELECT pg_temp.is('history says why', public.public_get_card_history(pg_temp.g('ca'))->0->>'kind', 'friend');
 SELECT pg_temp.is('alert says why', (body LIKE 'صاحبك أخد أول ختم%')::TEXT, 'true')
 FROM public.notification_logs WHERE membership_id = pg_temp.mem(pg_temp.g('ca')) ORDER BY created_at DESC LIMIT 1;
