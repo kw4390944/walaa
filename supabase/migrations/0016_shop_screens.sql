@@ -261,7 +261,7 @@ BEGIN
     -- The last 6 months, oldest first: visits in each
     'months', (SELECT jsonb_agg(jsonb_build_object('month', to_char(m, 'YYYY-MM'), 'visits',
                  (SELECT COUNT(*) FROM public.stamp_transactions st
-                  WHERE st.card_id = lc.id AND st.type = 'stamp_add' AND st.reversed_at IS NULL
+                  WHERE st.card_id = lc.id AND public.walaa_is_visit(st.type, st.source, st.reversed_at)
                     AND st.created_at >= m AT TIME ZONE 'Africa/Cairo'
                     AND st.created_at < (m + INTERVAL '1 month') AT TIME ZONE 'Africa/Cairo')) ORDER BY m)
                FROM generate_series(date_trunc('month', NOW() AT TIME ZONE 'Africa/Cairo') - INTERVAL '5 months',
@@ -445,7 +445,7 @@ CREATE OR REPLACE FUNCTION public.walaa_day_numbers(p_biz UUID, p_from TIMESTAMP
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp'
 AS $function$
   SELECT jsonb_build_object(
-    'visits', COUNT(DISTINCT card_id) FILTER (WHERE type = 'stamp_add'),
+    'visits', COUNT(DISTINCT card_id) FILTER (WHERE public.walaa_is_visit(type, source, reversed_at)),
     'stamps', COALESCE(SUM(delta) FILTER (WHERE type = 'stamp_add'), 0),
     'gifts', COUNT(*) FILTER (WHERE type = 'reward_redeem'),
     'newClients', (SELECT COUNT(*) FROM public.business_memberships bm
@@ -701,7 +701,7 @@ BEGIN
       SELECT st.membership_id, date_trunc('month', st.created_at AT TIME ZONE 'Africa/Cairo')::date AS m, 1 AS stamps
       FROM public.stamp_transactions st
       WHERE st.business_id = v_biz_id
-        AND st.type = 'stamp_add' AND st.reversed_at IS NULL
+        AND public.walaa_is_visit(st.type, st.source, st.reversed_at)
         AND st.created_at AT TIME ZONE 'Africa/Cairo' >= v_first
       UNION ALL
       SELECT bm.id, date_trunc('month', bm.created_at AT TIME ZONE 'Africa/Cairo')::date, 0
