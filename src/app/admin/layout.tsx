@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Handshake, LayoutGrid, LogOut, RefreshCw, SlidersHorizontal, Store, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Handshake, LayoutGrid, LogOut, RefreshCw, SlidersHorizontal, Store, Users, Wallet, type LucideIcon } from "lucide-react";
 import { AdminProvider, useAdmin } from "@/components/admin/admin-context";
 import { CodeStep } from "@/components/admin/code-step";
 import { AdminSignIn } from "@/components/admin/sign-in";
@@ -11,6 +11,7 @@ import { LoadFailed } from "@/components/admin/ui";
 import { BrandMark, ThemeToggle } from "@/components/brand-mark";
 import { checkCode, getAdminMe, type AdminMe } from "@/lib/api/two-step";
 import { useAppState } from "@/lib/design-context";
+import { skipThisDevice } from "@/lib/landing-visit";
 import { unsubscribeAdminFromPush } from "@/lib/push-client";
 
 /** The admin's pages, in the order of the menu */
@@ -18,6 +19,7 @@ const PAGES: { href: string; ar: string; en: string; icon: LucideIcon }[] = [
   { href: "/admin", ar: "الرئيسية", en: "Home", icon: LayoutGrid },
   { href: "/admin/shops", ar: "المحلات", en: "Shops", icon: Store },
   { href: "/admin/follow", ar: "المتابعة", en: "Follow-up", icon: Handshake },
+  { href: "/admin/visitors", ar: "الزوار", en: "Visitors", icon: Users },
   { href: "/admin/money", ar: "الفلوس", en: "Money", icon: Wallet },
   { href: "/admin/offer", ar: "العرض", en: "Offer", icon: SlidersHorizontal },
   { href: "/admin/system", ar: "السيستم", en: "System", icon: Activity },
@@ -128,8 +130,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (res.ok) setMe(res.data);
   }, []);
   useEffect(() => {
-    if (isAdminUser) void look();
-    else setMe(null);
+    if (isAdminUser) {
+      skipThisDevice();
+      void look();
+    } else setMe(null);
   }, [isAdminUser, look]);
 
   // The home-screen icon made from here opens the admin

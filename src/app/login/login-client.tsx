@@ -20,9 +20,11 @@ import {
   RefreshCw,
   Store,
 } from "lucide-react";
+import { callRpc } from "@/lib/api/client";
 import { cardPath, getLastCard } from "@/lib/card-storage";
 import { endDateLabel } from "@/lib/subscription";
 import { CATEGORY_PRESETS } from "@/lib/domain";
+import { lastVisitId } from "@/lib/landing-visit";
 import { springs } from "@/lib/motion";
 import { flushPushQueue } from "@/lib/push-client";
 import { getBrowserSupabase } from "@/lib/supabase-live";
@@ -316,6 +318,8 @@ export function LoginClient() {
       // The admin hears about the new shop now, not at the next round
       flushPushQueue();
       if (signUpData.session) {
+        const visit = lastVisitId();
+        if (visit) void callRpc("owner_came_from", { p_visit: visit });
         await checkLiveAccessAndRoute();
       } else {
         setEmail("");

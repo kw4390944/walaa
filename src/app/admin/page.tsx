@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useAdmin } from "@/components/admin/admin-context";
@@ -11,11 +11,18 @@ import { Safety } from "@/components/admin/safety";
 import { Loading, LoadFailed, TILE } from "@/components/admin/ui";
 import { isDue, needsFollowUp, pounds } from "@/lib/admin-text";
 import type { Contact } from "@/lib/api/admin";
+import { getVisitorsNow, type VisitorsNow } from "@/lib/api/visitors";
 import { describeAgo } from "@/lib/time-format";
 
 /** The day at a glance: money, shops, and who to talk to. Details live on the other pages. */
 export default function AdminHomePage() {
   const { ar, home, failed, reload } = useAdmin();
+  const [visitors, setVisitors] = useState<VisitorsNow | null>(null);
+  // Goes with every reload of the page's own data
+  useEffect(() => {
+    if (!home) return;
+    void getVisitorsNow().then((res) => res.ok && setVisitors(res.data));
+  }, [home]);
   const [lead, setLead] = useState<Contact | null>(null);
   const Go = ar ? ChevronLeft : ChevronRight;
   if (!home) return failed ? <LoadFailed ar={ar} onRetry={() => void reload()} /> : <Loading />;
@@ -43,7 +50,7 @@ export default function AdminHomePage() {
   return (
     <div className="space-y-8" data-testid="admin-home">
       {failed && <LoadFailed ar={ar} onRetry={() => void reload()} />}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Link href="/admin/money" data-testid="home-month" style={{ borderRadius: "var(--radius-tile)" }} className="col-span-2 block bg-[#ffc629] p-5 text-[#2a1140] sm:col-span-1">
           <span className="block text-[15px] font-bold">{ar ? "دخل الشهر" : "This month"}</span>
           <span className="tnum mt-1 block text-3xl font-bold leading-tight">{pounds(money.month, ar)}</span>
@@ -51,6 +58,9 @@ export default function AdminHomePage() {
         </Link>
         {number("/admin/shops?f=active", ar ? "محلات شغّالة" : "Active shops", String(running.length), ar ? `من ${shops.length}` : `of ${shops.length}`, "home-running")}
         {number("/admin/money", ar ? "لسه ماتدفعش" : "Still owed", pounds(money.owed, ar), money.owed ? (ar ? "شوف مين" : "See who") : ar ? "محدش عليه" : "Nobody", "home-owed")}
+        <div className="col-span-2 grid sm:col-span-1">
+          {number("/admin/visitors", ar ? "زوار النهارده" : "Visitors today", visitors ? String(visitors.today) : "…", visitors?.now.length ? (ar ? `${visitors.now.length} جوه دلوقتي` : `${visitors.now.length} there now`) : ar ? "محدش جوه دلوقتي" : "Nobody there now", "home-visitors")}
+        </div>
       </section>
 
       <Safety onlyMissing />

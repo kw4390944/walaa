@@ -7,6 +7,7 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { BrandMark, BrandWordmark, StampShape } from "@/components/brand-mark";
 import { whatsappLink } from "@/lib/contact";
 import { useAppState } from "@/lib/design-context";
+import { watchVisit } from "@/lib/landing-visit";
 import { CardDemo } from "./card-demo";
 import { START_COPY } from "./copy";
 import { FinalPhone } from "./final-phone";
@@ -90,15 +91,19 @@ export function StartClient() {
     return () => io.disconnect();
   }, []);
 
-  const cta = (className: string) => (
-    <a href={waHref} target="_blank" rel="noopener noreferrer" className={`${s.cta} ${className}`}>
+  // Counted for the admin's visitors page
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => (page.current ? watchVisit(page.current) : undefined), []);
+
+  const cta = (place: string, className: string) => (
+    <a data-press={`whatsapp-${place}`} href={waHref} target="_blank" rel="noopener noreferrer" className={`${s.cta} ${className}`}>
       <WhatsAppIcon className="h-5 w-5 shrink-0" />
       {c.cta}
     </a>
   );
 
   return (
-    <div className={s.page}>
+    <div ref={page} className={s.page}>
       {/* ---------------------------------------------------------------- Hero */}
       <div className="bg-[#ffc629]">
         <header className={`${s.wrap} ${s.header} flex items-center justify-between gap-3`}>
@@ -112,6 +117,7 @@ export function StartClient() {
             <button
               type="button"
               data-testid="lang-toggle"
+              data-press="lang"
               lang={ar ? "en" : "ar"}
               onClick={() => setLocale(ar ? "en" : "ar")}
               className="h-11 min-w-11 cursor-pointer rounded-full px-3 text-[0.9375rem] font-bold hover:bg-[#2a1140]/10"
@@ -120,6 +126,7 @@ export function StartClient() {
             </button>
             <Link
               href="/login"
+              data-press="signin"
               className="flex h-11 items-center rounded-full border-2 border-[#2a1140] px-4 text-[0.9375rem] font-bold hover:bg-[#2a1140] hover:text-white"
             >
               {c.signIn}
@@ -135,7 +142,7 @@ export function StartClient() {
             </h1>
             <p className="mt-5 max-w-[34rem] text-balance text-lg font-semibold leading-relaxed sm:text-xl">{c.sub}</p>
             <div ref={heroCta} className="mt-7">
-              {cta("w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
+              {cta("top", "w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
             </div>
             <ul className="mt-4 flex flex-wrap gap-x-3.5 gap-y-1 text-[0.9375rem] font-bold sm:gap-x-5 sm:text-base">
               {c.easy.map((l) => (
@@ -154,7 +161,7 @@ export function StartClient() {
 
       <main>
         {/* -------------------------------------------------------- How it works */}
-        <section className={`${s.onDark} bg-[#2a1140] pb-16 pt-10 text-white lg:pb-28 lg:pt-20`}>
+        <section data-section="how" className={`${s.onDark} bg-[#2a1140] pb-16 pt-10 text-white lg:pb-28 lg:pt-20`}>
           <div className={s.wrap}>
             <h2 className={s.h2}>{c.how.title}</h2>
             <Story />
@@ -162,7 +169,7 @@ export function StartClient() {
         </section>
 
         {/* ------------------------------------------------------- In the shop */}
-        <section className="bg-white py-14 lg:py-28">
+        <section data-section="shop" className="bg-white py-14 lg:py-28">
           <div className={s.wrap}>
             <h2 className={s.h2}>{c.shop.title}</h2>
             <div className="mt-8 grid gap-10 md:grid-cols-2 md:gap-8 lg:mt-12">
@@ -195,7 +202,7 @@ export function StartClient() {
         </section>
 
         {/* ------------------------------------------- Each customer's own rhythm */}
-        <section className="bg-[#ede4ff] py-14 lg:py-28">
+        <section data-section="rhythm" className="bg-[#ede4ff] py-14 lg:py-28">
           <div className={`${s.wrap} grid gap-12 lg:grid-cols-2 lg:items-center lg:gap-16`}>
             <h2 className={s.h2}>{c.rhythm.title}</h2>
             <div role="img" aria-label={c.rhythm.chartLabel}>
@@ -214,7 +221,7 @@ export function StartClient() {
         </section>
 
         {/* --------------------------------------------------------------- Price */}
-        <section className="bg-white py-12 lg:py-24">
+        <section data-section="price" className="bg-white py-12 lg:py-24">
           <div className={s.wrap}>
             <div className="rounded-[28px] bg-[#ffc629] p-6 sm:p-9 lg:flex lg:items-center lg:justify-between lg:gap-12 lg:p-12">
               <div>
@@ -222,14 +229,14 @@ export function StartClient() {
                 <p className="mt-2 max-w-[34rem] text-balance text-xl font-semibold leading-relaxed">{c.price.body}</p>
               </div>
               <div ref={priceCta} className="mt-6 shrink-0 lg:mt-0">
-                {cta("w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
+                {cta("price", "w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
               </div>
             </div>
           </div>
         </section>
 
         {/* ----------------------------------------------------------- Who it fits */}
-        <section className={`${s.onDark} bg-[#2a1140] py-14 text-white lg:py-28`}>
+        <section data-section="fit" className={`${s.onDark} bg-[#2a1140] py-14 text-white lg:py-28`}>
           <div className={`${s.wrap} grid gap-14 lg:grid-cols-2 lg:gap-16`}>
             {[
               { title: c.fit.noTitle, items: c.fit.no, Icon: X, tone: "text-[#ff8a73]" },
@@ -251,13 +258,13 @@ export function StartClient() {
         </section>
 
         {/* ----------------------------------------------------------- Objections */}
-        <section className="bg-white py-14 lg:py-28">
+        <section data-section="faq" className="bg-white py-14 lg:py-28">
           <div className={`${s.wrap} grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:gap-16`}>
             <h2 className={s.h2}>{c.faq.title}</h2>
             <div className="border-t-2 border-[#2a1140]">
-              {c.faq.items.map((f) => (
+              {c.faq.items.map((f, i) => (
                 <details key={f.q} className="group border-b border-[#d8cce5]">
-                  <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold leading-snug [&::-webkit-details-marker]:hidden">
+                  <summary data-press={`faq-${i + 1}`} className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-3 text-xl font-bold leading-snug [&::-webkit-details-marker]:hidden">
                     {f.q}
                     <ChevronDown aria-hidden className="h-6 w-6 shrink-0 transition-transform group-open:rotate-180" />
                   </summary>
@@ -271,7 +278,7 @@ export function StartClient() {
 
       {/* --------------------------------------------------------------- Last call */}
       <div aria-hidden className={`${s.edge} ${s.edgeWhite} bg-[#ffc629]`} />
-      <section className="overflow-hidden bg-[#ffc629] pt-14 lg:pt-20">
+      <section data-section="end" className="overflow-hidden bg-[#ffc629] pt-14 lg:pt-20">
         <div className={`${s.wrap} grid gap-10 md:grid-cols-2 md:items-center md:gap-12`}>
           <div className="md:pb-20">
           <h2 className={s.h2}>
@@ -279,7 +286,7 @@ export function StartClient() {
           </h2>
           <p className="mt-5 text-xl font-semibold leading-relaxed">{c.final.line}</p>
           <div ref={finalCta} className="mt-7">
-            {cta("w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
+            {cta("end", "w-full bg-[#2a1140] text-white hover:bg-[#46266a] sm:w-auto")}
           </div>
           </div>
           <FinalPhone />
@@ -291,10 +298,10 @@ export function StartClient() {
             <BrandMark className="h-9 w-9" />
             <BrandWordmark locale={locale} className={ar ? "h-6" : "h-3.5"} />
           </span>
-          <Link href="/login?view=signup" className="py-3 font-semibold underline underline-offset-4">
+          <Link href="/login?view=signup" data-press="signup" className="py-3 font-semibold underline underline-offset-4">
             {c.footer.signUp}
           </Link>
-          <Link href="/login?view=customer" className="py-3 font-semibold underline underline-offset-4">
+          <Link href="/login?view=customer" data-press="customer" className="py-3 font-semibold underline underline-offset-4">
             {c.footer.customer}
           </Link>
         </div>
@@ -306,6 +313,7 @@ export function StartClient() {
         rel="noopener noreferrer"
         aria-label={c.cta}
         data-testid="whatsapp-float"
+        data-press="whatsapp-float"
         className={`${s.float} ${ctaInView ? s.floatAside : ""}`}
       >
         <WhatsAppIcon className="h-8 w-8" />

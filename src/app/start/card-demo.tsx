@@ -81,6 +81,7 @@ export function CardDemo() {
             key={k}
             type="button"
             aria-pressed={k === type}
+            data-press={`demo-${k}`}
             onClick={() => {
               setAuto(false);
               setCard({ type: k, stamps: START_STAMPS });
@@ -136,6 +137,7 @@ export function CardDemo() {
       <button
         type="button"
         data-testid="demo-stamp"
+        data-press="demo-stamp"
         onClick={() => {
           setAuto(false);
           setCard({ type, stamps: full ? 0 : stamps + 1 });

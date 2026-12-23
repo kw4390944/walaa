@@ -469,8 +469,7 @@ BEGIN
               AND public.walaa_cairo_day(g.paid_at) >= (v_month - INTERVAL '1 month') AND public.walaa_cairo_day(g.paid_at) < v_month), 0),
         'owed', COALESCE(SUM(g.amount_egp) FILTER (WHERE g.verified AND g.status = 'owed'), 0),
         'unverified', COUNT(*) FILTER (WHERE NOT g.verified))
-      FROM public.access_grants g WHERE g.undone_at IS NULL),
-    'visitorsToday', NULL);
+      FROM public.access_grants g WHERE g.undone_at IS NULL));
 END;
 $$;
 
