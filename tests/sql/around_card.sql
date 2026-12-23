@@ -80,6 +80,15 @@ SELECT pg_temp.is('empty name', public.public_update_my_name(pg_temp.g('ca'), ' 
 SELECT pg_temp.is('off', public.public_get_share_code(pg_temp.g('ca'))->>'code', 'NOT_AVAILABLE');
 SELECT pg_temp.act_as('a');
 SELECT public.owner_update_settings(p_referral_enabled => TRUE);
+CREATE FUNCTION pg_temp.numbers() RETURNS TEXT LANGUAGE sql AS $$
+  SELECT b.inactivity_days || '/' || lp.stamps_required FROM public.businesses b JOIN public.loyalty_programs lp ON lp.business_id = b.id WHERE b.id::TEXT = pg_temp.g('biz-a') $$;
+SELECT pg_temp.is('a switch saves nothing else', pg_temp.numbers(), '7/5');
+SELECT public.owner_update_settings(p_reward_title_ar => 'قهوة');
+SELECT pg_temp.is('nor does the gift name', pg_temp.numbers(), '7/5');
+SELECT public.owner_update_settings(p_inactivity_days => 1, p_stamps_required => 50);
+SELECT pg_temp.is('sent numbers keep their limits', pg_temp.numbers(), '2/12');
+SELECT public.owner_update_settings(p_inactivity_days => 9, p_stamps_required => 5);
+SELECT pg_temp.is('and are saved', pg_temp.numbers(), '9/5');
 SELECT pg_temp.is('switch saved', public.owner_get_shop_info()->>'referralEnabled', 'true');
 SELECT pg_temp.put('ref', public.public_get_share_code(pg_temp.g('ca'))->>'code');
 SELECT pg_temp.is('same code again', public.public_get_share_code(pg_temp.g('ca'))->>'code', pg_temp.g('ref'));
