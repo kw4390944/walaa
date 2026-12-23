@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Eye, EyeOff, KeyRound, Volume2, VolumeX } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, CircleHelp, Eye, EyeOff, KeyRound, Volume2, VolumeX } from "lucide-react";
 import { changeMyPassword } from "@/lib/api/staff";
 import { passwordProblem, passwordProblemText } from "@/lib/password";
 import type { Locale, Viewer } from "@/lib/types";
@@ -163,6 +164,11 @@ export function MyProfile({ viewer, shopName, locale }: { viewer: Viewer; shopNa
           </button>
         </form>
       )}
+
+      <Link href="/dashboard/help" data-testid="to-help" className="btn-secondary mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 text-base">
+        <CircleHelp className="h-5 w-5" />
+        {ar ? "إزاي أشتغل على الصفحة؟" : "How do I use this?"}
+      </Link>
     </div>
   );
 }

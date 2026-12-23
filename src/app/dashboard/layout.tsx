@@ -73,7 +73,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [isLiveSupabase, authReady, isAdminUser, isOwnerAuthenticated, hasActiveAccess, router]);
 
   // Anyone who opens a page they may not use (or the shop doesn't have) goes to the first one they may
-  const allowed = [...navItems.map((n) => n.href), ...(rest.length ? ["/dashboard/more"] : [])];
+  const allowed = [...navItems.map((n) => n.href), ...(rest.length ? ["/dashboard/more"] : []), "/dashboard/help"];
   // A page inside a page (one customer) follows the page it is in
   const here = pathname.startsWith("/dashboard/customers/") ? "/dashboard/customers" : pathname;
   const allowedHere = allowed.includes(here);
@@ -101,7 +101,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     isOwner &&
     activeBusiness.stampMode !== "service" &&
     !activeBusiness.rewardTitleAr.trim() &&
-    !["/dashboard/more", "/dashboard/account", "/dashboard/menu"].includes(pathname);
+    !["/dashboard/more", "/dashboard/account", "/dashboard/menu", "/dashboard/help"].includes(pathname);
   // Nothing to switch between: a cashier who only stamps gets the room instead of the bar
   const onlyStamps = navItems.length === 1 && navItems[0].href === "/dashboard/stamp";
   // The pages listed under "More" light up its tab

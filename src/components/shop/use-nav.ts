@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, ChartColumn, CreditCard, History, LayoutGrid, MapPinned, MoreHorizontal, QrCode, Sparkles, Store, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Bell, ChartColumn, CircleHelp, CreditCard, History, LayoutGrid, MapPinned, MoreHorizontal, QrCode, Sparkles, Store, UserCog, UserRound, Users, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 import { currentView } from "@/lib/shop-view";
@@ -41,6 +41,8 @@ export function useDashboardNav() {
     item("/dashboard/activity", ar ? "سجل النشاط" : "Activity log", "", History, can("view_reports")),
     item("/dashboard/account", isOwner ? (ar ? "حسابي" : "My account") : ar ? "بيانات المحل" : "Shop details", "", isOwner ? UserRound : Store, isOwner || can("edit_settings")),
   ].filter((n) => n.show);
+  // Someone who only stamps keeps a screen without a bar; their way to the help page is in "My account"
+  if (isLiveSupabase && (rest.length || customers.show || home.show)) rest.push(item("/dashboard/help", ar ? "إزاي؟" : "How to", "", CircleHelp, true));
   const more = item("/dashboard/more", ar ? "المزيد" : "More", ar ? "المزيد" : "More", MoreHorizontal, rest.length > 0);
 
   const all = [home, stamp, customers, card, ...rest].filter((n) => n.show);
