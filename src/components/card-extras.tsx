@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { getShopInfo, setFirstStampGift, setReferral } from "@/lib/api/shop";
 import { useAppState } from "@/lib/design-context";
+import { Switch } from "@/components/shop/switch";
 
 /** What a shop can add to its cards: a free first stamp, and a stamp for bringing a friend. */
 export function CardExtras() {
@@ -85,22 +86,7 @@ function ExtraSwitch({
           <p className="text-base font-bold text-[var(--ink)]">{title}</p>
           <p className="mt-0.5 text-sm text-[var(--ink-muted)]">{text}</p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={title}
-          data-testid={testId}
-          disabled={busy}
-          onClick={() => void toggle()}
-          style={{ backgroundColor: on ? "var(--positive)" : "var(--border-strong)" }}
-          className="relative h-8 w-14 shrink-0 cursor-pointer rounded-full transition-colors"
-        >
-          <span
-            className="absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all"
-            style={{ insetInlineStart: on ? "calc(100% - 1.75rem)" : "0.25rem" }}
-          />
-        </button>
+        <Switch on={on} label={title} testId={testId} disabled={busy} onClick={() => void toggle()} />
       </div>
       {failed && (
         <p role="alert" className="mt-2 text-sm font-bold text-[var(--danger)]">

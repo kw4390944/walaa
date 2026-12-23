@@ -125,7 +125,7 @@ interface AppStateContextValue {
   /** Take in a card exactly as the server answered it (after a stamp, a gift, an undo). */
   applyServerCard: (row: Record<string, unknown>, visited?: boolean) => void;
   /** Owner sent a WhatsApp reminder by hand. */
-  markWhatsappReminded: (cardId: string) => Promise<boolean>;
+  markWhatsappReminded: (cardId: string, kind?: "almost" | "gift") => Promise<boolean>;
   /** Count (dryRun) or delete clients who joined in the last `hours` and never got a stamp. */
   deleteRecentCustomers: (hours: number, dryRun: boolean) => Promise<number | null>;
   /** Today vs. last week, late regulars, one stamp away. */
@@ -1212,12 +1212,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const markWhatsappReminded = useCallback<AppStateContextValue["markWhatsappReminded"]>(
-    async (cardId) => {
-      setDueCardIds((prev) => (prev ? prev.filter((id) => id !== cardId) : prev));
-      setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, reminderStatus: "sent", reminderStage: undefined } : c)));
+    async (cardId, kind) => {
+      // A note about a gift is not a come-back reminder, so the client stays due
+      if (!kind) {
+        setDueCardIds((prev) => (prev ? prev.filter((id) => id !== cardId) : prev));
+        setCards((prev) => prev.map((c) => (c.id === cardId ? { ...c, reminderStatus: "sent", reminderStage: undefined } : c)));
+      }
       const sb = getBrowserSupabase();
       if (!sb || !isOwnerAuthenticated || !isLiveCardId(cardId)) return true;
-      const { data, error } = await sb.rpc("owner_mark_whatsapp_reminded", { p_card_id: cardId });
+      const { data, error } = await sb.rpc("owner_mark_whatsapp_reminded", { p_card_id: cardId, ...(kind ? { p_kind: kind } : {}) });
       if (error || !data?.ok) {
         reportError("ماقدرناش نسجل التذكير", "Couldn't record the reminder");
         void syncFromSupabase();
@@ -1257,7 +1260,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (error || !data) return null;
       const late = Array.isArray(data.late) ? (data.late as Record<string, unknown>[]) : [];
       const almost = Array.isArray(data.almost) ? (data.almost as Record<string, unknown>[]) : [];
-      mergeServerCards([...late, ...almost]);
+      const gifts = Array.isArray(data.gifts) ? (data.gifts as Record<string, unknown>[]) : [];
+      mergeServerCards([...almost, ...gifts, ...late]);
       const nums = (o: Record<string, unknown> | undefined) => ({
         visits: Number(o?.visits ?? 0),
         stamps: Number(o?.stamps ?? 0),
@@ -1274,6 +1278,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           usualGapDays: r.usualGapDays == null ? null : Number(r.usualGapDays),
         })),
         almost: almost.map((r) => String(r.id)),
+        gifts: gifts.map((r) => String(r.id)),
+        totals: {
+          late: Number(data.lateTotal ?? late.length),
+          almost: Number(data.almostTotal ?? almost.length),
+          gifts: Number(data.giftsTotal ?? gifts.length),
+        },
         regulars: Number(data.regulars ?? 0),
       };
     }
@@ -1300,6 +1310,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       lastWeek: { visits: Math.max(0, today.length - 1), stamps: Math.max(0, today.length - 1), gifts: 0, newClients: 1 },
       late,
       almost: own.filter((c) => c.currentStamps === activeBusiness.stampsRequired - 1).map((c) => c.id),
+      gifts: own.filter((c) => c.rewardsAvailable > 0).map((c) => c.id),
+      totals: { late: late.length, almost: 0, gifts: 0 },
       regulars: late.length + 2,
     };
   }, [isOwnerAuthenticated, mergeServerCards, cards, activeBusiness]);

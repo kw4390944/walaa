@@ -261,6 +261,9 @@ export interface OverviewData {
   late: LateRegular[];
   /** Card ids one stamp away from a gift */
   almost: string[];
+  /** Card ids with a gift waiting to be collected */
+  gifts: string[];
+  totals: { late: number; almost: number; gifts: number };
   /** Clients with a steady visit pattern */
   regulars: number;
 }

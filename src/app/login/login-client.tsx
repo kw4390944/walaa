@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { isRunningStandalone } from "@/lib/use-install";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,13 +15,13 @@ import {
   CreditCard,
   Eye,
   EyeOff,
-  KeyRound,
   MessageCircle,
   QrCode,
   RefreshCw,
   Store,
 } from "lucide-react";
 import { cardPath, getLastCard } from "@/lib/card-storage";
+import { endDateLabel } from "@/lib/subscription";
 import { CATEGORY_PRESETS } from "@/lib/domain";
 import { springs } from "@/lib/motion";
 import { getBrowserSupabase } from "@/lib/supabase-live";
@@ -46,6 +46,7 @@ interface GatedState {
   email: string;
   phoneWa: string;
   expired: boolean;
+  expiresAt?: string | null;
 }
 
 type Screen = "signin" | "customer" | "signup-shop" | "signup-account";
@@ -101,7 +102,6 @@ export function LoginClient() {
   const [inInstalledApp, setInInstalledApp] = useState(false);
   useEffect(() => setInInstalledApp(isRunningStandalone()), []);
   const [gated, setGated] = useState<GatedState | null>(null);
-  const [codeInput, setCodeInput] = useState("");
   const [codeStatus, setCodeStatus] = useState<string | null>(null);
 
   const [shopStepDone, setShopStepDone] = useState(false);
@@ -189,6 +189,7 @@ export function LoginClient() {
       expired:
         profile.access_expires_at !== null &&
         new Date(profile.access_expires_at).getTime() <= Date.now(),
+      expiresAt: profile.access_expires_at,
     });
     return false;
   };
@@ -328,24 +329,6 @@ export function LoginClient() {
     }
   };
 
-  const handleRedeemCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const sb = getBrowserSupabase();
-    if (!sb || !codeInput.trim()) return;
-    setCodeStatus(null);
-    setBusy(true);
-    try {
-      const { error: rpcErr } = await sb.rpc("redeem_access_code", { p_code: codeInput.trim() });
-      if (rpcErr) {
-        setCodeStatus(isRtl ? "الكود غير صحيح أو مستخدم من قبل" : "Invalid or already used code");
-        return;
-      }
-      await checkLiveAccessAndRoute();
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleRefreshAccess = async () => {
     setCodeStatus(null);
     setBusy(true);
@@ -354,8 +337,8 @@ export function LoginClient() {
       if (!unlocked) {
         setCodeStatus(
           isRtl
-            ? "لم يتم التفعيل بعد — تواصل معنا على واتساب للتفعيل الفوري"
-            : "Still pending activation — message us on WhatsApp to activate",
+            ? "لسه ما اتفعّلش. كلّمنا على واتساب."
+            : "Not activated yet. Message us on WhatsApp.",
         );
       }
     } finally {
@@ -363,11 +346,27 @@ export function LoginClient() {
     }
   };
 
+  // Renewed or activated while the phone was on WhatsApp: coming back opens the dashboard
+  const checkRef = useRef(checkLiveAccessAndRoute);
+  checkRef.current = checkLiveAccessAndRoute;
+  useEffect(() => {
+    if (!isGated) return;
+    const back = () => {
+      if (document.visibilityState === "visible") void checkRef.current();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [isGated]);
+
   if (gated) {
     const waText = encodeURIComponent(
-      isRtl
-        ? `أهلاً، سجلت محلي "${gated.shopName}" في تاني وأريد تفعيل الاشتراك.\nالبريد: ${gated.email}\nالواتساب: ${gated.phoneWa}`
-        : `Hi, I signed up my shop "${gated.shopName}" on Tany and would like to activate access.\nEmail: ${gated.email}\nWhatsApp: ${gated.phoneWa}`,
+      gated.expired
+        ? isRtl
+          ? `عايز أجدد اشتراك محلي "${gated.shopName}" في تاني.\nالإيميل: ${gated.email}`
+          : `I'd like to renew Tany for my shop "${gated.shopName}".\nEmail: ${gated.email}`
+        : isRtl
+          ? `أهلاً، سجلت محلي "${gated.shopName}" في تاني وأريد تفعيل الاشتراك.\nالبريد: ${gated.email}\nالواتساب: ${gated.phoneWa}`
+          : `Hi, I signed up my shop "${gated.shopName}" on Tany and would like to activate access.\nEmail: ${gated.email}\nWhatsApp: ${gated.phoneWa}`,
     );
     const waHref = `https://wa.me/${WHATSAPP_NUMBER}?text=${waText}`;
 
@@ -388,37 +387,25 @@ export function LoginClient() {
             <Clock className="h-7 w-7" />
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold text-[var(--ink)]">
+          <h1 className="mt-4 text-2xl font-bold leading-snug text-[var(--ink)]">
             {gated.expired
               ? isRtl
-                ? "انتهى اشتراك محلك"
-                : "Subscription expired"
+                ? `اشتراكك خلص${gated.expiresAt ? ` يوم ${endDateLabel(gated.expiresAt, "ar")}` : ""}`
+                : `Your subscription ended${gated.expiresAt ? ` on ${endDateLabel(gated.expiresAt, "en")}` : ""}`
               : isRtl
-                ? "حسابك في انتظار التفعيل"
+                ? "حسابك مستني التفعيل"
                 : "Waiting for activation"}
           </h1>
 
-          <p style={{ color: "var(--ink-secondary)" }} className="mt-2 text-sm leading-relaxed">
-            {isRtl
-              ? `تم تسجيل "${gated.shopName}" بنجاح. تواصل معنا عبر واتساب لاختيار الباقة (شهر، شهرين، ٣ شهور أو سنة) وتفعيل لوحة التحكم فوراً.`
-              : `"${gated.shopName}" is registered. Message us on WhatsApp to choose your plan (1, 2, 3 months or 1 year) and activate your dashboard immediately.`}
+          <p style={{ color: "var(--ink-secondary)" }} className="mt-2 text-base font-medium leading-relaxed">
+            {gated.expired
+              ? isRtl
+                ? "وزباينك وأختامهم محفوظين."
+                : "Your customers and their stamps are safe."
+              : isRtl
+                ? `سجلنا "${gated.shopName}". كلّمنا على واتساب ونفعّله.`
+                : `"${gated.shopName}" is registered. Message us on WhatsApp to activate it.`}
           </p>
-
-          <div
-            style={{ backgroundColor: "var(--bg-subtle)" }}
-            className="mt-5 rounded-2xl p-3.5 text-start text-xs font-semibold text-[var(--ink-secondary)]"
-          >
-            <div className="flex justify-between gap-2 py-1">
-              <span>{isRtl ? "المحل" : "Shop"}</span>
-              <span className="font-bold text-[var(--ink)]">{gated.shopName}</span>
-            </div>
-            <div className="flex justify-between gap-2 py-1">
-              <span>{isRtl ? "البريد" : "Email"}</span>
-              <span dir="ltr" className="bidi-ltr font-bold text-[var(--ink)]">
-                {gated.email}
-              </span>
-            </div>
-          </div>
 
           <a
             href={waHref}
@@ -427,47 +414,20 @@ export function LoginClient() {
             className="mt-6 flex h-13 w-full items-center justify-center gap-2.5 rounded-full bg-[#25D366] text-base font-bold text-[#0B2214] shadow-sm transition-transform hover:scale-[1.01] active:scale-[0.98]"
           >
             <MessageCircle className="h-5 w-5" />
-            <span>{isRtl ? "تواصل عبر واتساب للتفعيل" : "Open WhatsApp to Activate"}</span>
+            <span>{gated.expired ? (isRtl ? "جدّد على واتساب" : "Renew on WhatsApp") : isRtl ? "فعّل على واتساب" : "Activate on WhatsApp"}</span>
           </a>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleRefreshAccess()}
-            className="btn-secondary mt-3 h-11 w-full text-sm"
-          >
-            <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
-            <span>{isRtl ? "تم التفعيل؟ تحديث الحالة" : "Activated? Refresh status"}</span>
-          </button>
-
-          <form onSubmit={(e) => void handleRedeemCode(e)} className="mt-6 border-t border-[var(--border)] pt-5">
-            <label
-              htmlFor="vip-code"
-              className="mb-2 flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--ink-muted)]"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              <span>{isRtl ? "معاك كود تفعيل؟" : "Have an activation code?"}</span>
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="vip-code"
-                type="text"
-                dir="ltr"
-                value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value)}
-                className="field-input tnum h-11 flex-1 px-3.5 text-center text-sm font-bold uppercase"
-              />
-              <button type="submit" disabled={busy} className="btn-primary h-11 px-4 text-sm">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>{isRtl ? "تفعيل" : "Apply"}</span>
-              </button>
-            </div>
-            {codeStatus && (
-              <p style={{ color: "var(--danger)" }} className="mt-2 text-xs font-semibold">
-                {codeStatus}
-              </p>
-            )}
-          </form>
+          {!gated.expired && (
+            <button type="button" disabled={busy} onClick={() => void handleRefreshAccess()} className="btn-secondary mt-3 h-11 w-full text-sm">
+              <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
+              <span>{isRtl ? "اتفعّل؟ ادخل" : "Activated? Come in"}</span>
+            </button>
+          )}
+          {codeStatus && !gated.expired && (
+            <p role="status" style={{ color: "var(--danger)" }} className="mt-2 text-xs font-semibold">
+              {codeStatus}
+            </p>
+          )}
 
           <div className="mt-5 flex items-center justify-center text-xs font-semibold text-[var(--ink-muted)]">
             <button

@@ -4,12 +4,14 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { Bell, LayoutGrid, LogOut, QrCode, Sparkles, UserCog, Users, UtensilsCrossed } from "lucide-react";
+import { LogOut, Sparkles } from "lucide-react";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { BrandMark, BrandWordmark, ThemeToggle } from "@/components/brand-mark";
 import { IndustryEmblem } from "@/components/industry-icons";
+import { RenewStrip } from "@/components/shop/subscription";
+import { useDashboardNav } from "@/components/shop/use-nav";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -28,10 +30,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     actionError,
     clearActionError,
     viewer,
-    can,
-    features,
   } = useAppState();
-  const menuOn = features.menu || features.service_stamps;
+  const { all: navItems, bar: phoneItems, rest } = useDashboardNav();
 
   // The owner's home-screen icon opens the dashboard, not the customer start page
   useEffect(() => {
@@ -65,24 +65,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [isLiveSupabase, authReady, isAdminUser, isOwnerAuthenticated, hasActiveAccess, router]);
 
-  // Staff who open a page they may not use go to the first one they may
+  // Anyone who opens a page they may not use (or the shop doesn't have) goes to the first one they may
+  const allowed = [...navItems.map((n) => n.href), ...(rest.length ? ["/dashboard/more"] : [])];
+  const allowedHere = allowed.includes(pathname);
+  const first = allowed[0];
   useEffect(() => {
     if (isLiveSupabase && (!authReady || !hasActiveAccess)) return;
-    const allowed: [string, boolean][] = [
-      ["/dashboard", can("view_reports")],
-      ["/dashboard/stamp", can("stamp") || can("redeem") || can("add_customers")],
-      ["/dashboard/customers", can("view_customers")],
-      ["/dashboard/program", can("edit_settings")],
-      ["/dashboard/reminders", can("send_reminders") || can("edit_settings") || can("view_reports")],
-      ["/dashboard/team", viewer.kind === "owner" && features.staff],
-      ["/dashboard/menu", menuOn && can("edit_settings")],
-    ];
-    const here = allowed.find(([href]) => href === pathname);
-    if (here && !here[1]) {
-      const first = allowed.find(([, ok]) => ok);
-      if (first) router.replace(first[0]);
-    }
-  }, [pathname, can, viewer.kind, features.staff, menuOn, isLiveSupabase, authReady, hasActiveAccess, router]);
+    if (!allowedHere && first) router.replace(first);
+  }, [allowedHere, first, isLiveSupabase, authReady, hasActiveAccess, router]);
 
   if (isLiveSupabase && (!authReady || !isOwnerAuthenticated || !hasActiveAccess || isAdminUser || !activeBusiness)) {
     return (
@@ -93,21 +83,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   const isOwner = viewer.kind === "owner";
-  // Same tabs on the desktop sidebar and the phone's bottom bar; staff only see what they may use
-  const navItems = [
-    { href: "/dashboard", label: t.dashboard.overview, shortAr: "الرئيسية", shortEn: "Home", icon: LayoutGrid, show: can("view_reports") },
-    { href: "/dashboard/stamp", label: t.screens.staff, shortAr: "الختم", shortEn: "Stamp", icon: Sparkles, show: can("stamp") || can("redeem") || can("add_customers") },
-    { href: "/dashboard/customers", label: t.dashboard.customers, shortAr: "العملاء", shortEn: "Clients", icon: Users, show: can("view_customers") },
-    { href: "/dashboard/program", label: t.dashboard.program, shortAr: "البرنامج", shortEn: "Card", icon: QrCode, show: can("edit_settings") },
-    { href: "/dashboard/reminders", label: t.dashboard.reminders, shortAr: "التنبيهات", shortEn: "Alerts", icon: Bell, show: can("send_reminders") || can("edit_settings") || can("view_reports") },
-    { href: "/dashboard/menu", label: locale === "ar" ? "المنيو والهدايا" : "Menu & gifts", shortAr: "المنيو", shortEn: "Menu", icon: UtensilsCrossed, show: menuOn && can("edit_settings"), phone: false },
-    { href: "/dashboard/team", label: locale === "ar" ? "الفريق" : "Team", shortAr: "الفريق", shortEn: "Team", icon: UserCog, show: isOwner && features.staff },
-  ].filter((n) => n.show);
-  // The phone's bottom bar has room for six; the menu editor is reached from the Card page there
-  const phoneItems = navItems.filter((n) => n.phone !== false);
   // Nothing to switch between: a cashier who only stamps gets the room instead of the bar
   const onlyStamps = navItems.length === 1 && navItems[0].href === "/dashboard/stamp";
-  const allowedHere = navItems.some((n) => n.href === pathname);
+  // The pages listed under "More" light up its tab
+  const barPath = rest.some((n) => n.href === pathname) ? "/dashboard/more" : pathname;
 
   const signOut = () => {
     void signOutOwner().then(() => router.replace("/login"));
@@ -248,7 +227,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={signOut}
                 title={signOutLabel}
                 aria-label={signOutLabel}
-                className="btn-secondary flex h-10 w-10 items-center justify-center lg:hidden"
+                className={`btn-secondary h-10 w-10 items-center justify-center lg:hidden ${rest.length ? "hidden" : "flex"}`}
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -257,6 +236,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           <main className="w-full flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
             <div className="mx-auto w-full max-w-[1440px]">
+              {pathname !== "/dashboard/stamp" && <RenewStrip />}
               {actionError && (
                 <div
                   role="alert"
@@ -282,7 +262,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       </div>
 
-      {/* Full-Width Native-Style Mobile Bottom Tab Bar (5 Spacious Tabs, Impossible to Miss) */}
+      {/* Phone's bottom bar: five places, the stamp button raised in the middle */}
       {!onlyStamps && (
         <nav
           aria-label="Mobile bottom navigation"
@@ -292,40 +272,42 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             boxShadow: "var(--tabbar-shadow)",
             paddingBottom: "max(0.5rem, var(--safe-bottom))",
           }}
-          className="no-print fixed inset-x-0 bottom-0 z-40 border-t px-2 pt-2 backdrop-blur-xl lg:hidden"
+          className="no-print fixed inset-x-0 bottom-0 z-40 border-t px-1 pt-2 backdrop-blur-xl lg:hidden"
         >
-          <div
-            className="mx-auto grid max-w-lg items-center gap-1"
-            style={{ gridTemplateColumns: `repeat(${phoneItems.length}, minmax(0, 1fr))` }}
-          >
+          <div className="mx-auto grid max-w-lg items-end" style={{ gridTemplateColumns: `repeat(${phoneItems.length}, minmax(0, 1fr))` }}>
             {phoneItems.map((item) => {
-              const active = pathname === item.href;
+              const active = barPath === item.href;
               const Icon = item.icon;
+              const big = item.href === "/dashboard/stamp";
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className="relative flex h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-colors"
-                  style={{
-                    color: active ? "var(--tabbar-active-ink)" : "var(--tabbar-ink)",
-                  }}
+                  className="relative flex min-h-[54px] min-w-0 flex-col items-center justify-end gap-1 pb-1"
+                  style={{ color: active ? "var(--tabbar-active-ink)" : "var(--tabbar-ink)" }}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="mobile-bottom-morph-pill"
-                      transition={springs.pill}
-                      style={{ backgroundColor: "var(--tabbar-active-bg)" }}
-                      className="absolute inset-0 rounded-2xl"
-                    />
+                  {big ? (
+                    <span
+                      style={{ backgroundColor: "#ffc629", color: "#2a1140", boxShadow: "0 6px 16px rgb(42 17 64 / 0.28)" }}
+                      className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full"
+                    >
+                      <Icon className="h-7 w-7" strokeWidth={2.2} />
+                    </span>
+                  ) : (
+                    <span className="relative flex h-7 w-12 items-center justify-center">
+                      {active && (
+                        <motion.span
+                          layoutId="mobile-bottom-morph-pill"
+                          transition={springs.pill}
+                          style={{ backgroundColor: "var(--tabbar-active-bg)" }}
+                          className="absolute inset-0 rounded-full"
+                        />
+                      )}
+                      <Icon className="relative z-10 h-[21px] w-[21px]" strokeWidth={active ? 2.3 : 1.9} />
+                    </span>
                   )}
-                  <Icon
-                    className="relative z-10 h-[21px] w-[21px] shrink-0"
-                    strokeWidth={active ? 2.3 : 1.9}
-                  />
-                  <span className="relative z-10 max-w-full truncate text-[11px] font-bold leading-none sm:text-xs">
-                    {locale === "ar" ? item.shortAr : item.shortEn}
-                  </span>
+                  <span className="max-w-full whitespace-nowrap text-[11px] font-bold leading-[1.4] sm:text-xs">{item.short}</span>
                 </Link>
               );
             })}

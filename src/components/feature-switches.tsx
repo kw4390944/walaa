@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Lock } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { Switch } from "@/components/shop/switch";
 import { useAppState } from "@/lib/design-context";
 import { FEATURE_KEYS, FEATURE_LABELS } from "@/lib/catalog";
 import type { FeatureKey } from "@/lib/types";
@@ -29,11 +30,7 @@ export function FeatureSwitches() {
             ? isRtl
               ? "أضف خدماتك في المنيو الأول، وبعدين شغّل الأختام حسب الخدمة."
               : "Add your services on the Menu page first, then turn this on."
-            : res.code === "PLAN_LOCKED"
-              ? isRtl
-                ? "الميزة دي مش في باقتك."
-                : "This feature isn't in your plan."
-              : isRtl
+            : isRtl
                 ? "ماقدرناش نغيّر الإعداد، جرّب تاني."
                 : "Couldn't change it, try again.",
         );
@@ -50,54 +47,30 @@ export function FeatureSwitches() {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-bold text-[var(--ink)]">{isRtl ? "مميزات المحل" : "Shop features"}</h2>
-        {planInfo && (
-          <span className="text-sm font-semibold text-[var(--ink-muted)]">
-            {isRtl ? `باقتك: ${planInfo.nameAr || planInfo.name}` : `Your plan: ${planInfo.name}`}
-          </span>
-        )}
       </div>
       <ul className="mt-4 divide-y divide-[var(--border)]">
-        {FEATURE_KEYS.map((k) => {
+        {FEATURE_KEYS.filter(planAllows).map((k) => {
           const l = FEATURE_LABELS[k];
-          const allowed = planAllows(k);
           // Reminders have their own settings page; the plan decides if they exist at all
           const fixed = k === "reminders";
-          const on = allowed && (fixed ? true : switches[k]);
+          const on = fixed || switches[k];
           return (
             <li key={k} className="flex items-center justify-between gap-4 py-3.5">
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 text-base font-bold text-[var(--ink)]">
-                  {!allowed && <Lock className="h-4 w-4 text-[var(--ink-muted)]" />}
                   {isRtl ? l.ar : l.en}
                 </p>
                 <p className="mt-0.5 text-sm text-[var(--ink-muted)]">
-                  {!allowed ? (isRtl ? "مش في باقتك — كلّمنا لو عايزها" : "Not in your plan — contact us to add it") : isRtl ? l.hintAr : l.hintEn}
+                  {isRtl ? l.hintAr : l.hintEn}
                 </p>
               </div>
               {fixed ? (
-                allowed && (
                   <Link href="/dashboard/reminders" className="btn-secondary h-9 shrink-0 px-3 text-sm">
                     <span>{isRtl ? "الإعدادات" : "Settings"}</span>
                     <ArrowUpRight className="h-4 w-4 rtl:-scale-x-100" />
                   </Link>
-                )
               ) : (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
-                  aria-label={isRtl ? l.ar : l.en}
-                  data-testid={`feature-${k}`}
-                  disabled={!allowed || busy !== null}
-                  onClick={() => void toggle(k)}
-                  style={{ backgroundColor: on ? "var(--positive)" : "var(--border-strong)" }}
-                  className="relative h-8 w-14 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span
-                    className="absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all"
-                    style={{ insetInlineStart: on ? "calc(100% - 1.75rem)" : "0.25rem" }}
-                  />
-                </button>
+                <Switch on={on} label={isRtl ? l.ar : l.en} testId={`feature-${k}`} disabled={busy !== null} onClick={() => void toggle(k)} />
               )}
             </li>
           );

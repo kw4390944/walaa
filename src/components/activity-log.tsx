@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bell, ChevronDown, Gift, Loader2, MessageCircle, RefreshCw, Stamp, UserPlus } from "lucide-react";
+import { Bell, ChevronDown, Gift, Loader2, MessageCircle, Stamp, UserPlus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useAppState } from "@/lib/design-context";
 import { cairoDay, formatDayLabel, formatTime } from "@/lib/time-format";
 import type { ActivityEvent, ActivityMember, Locale } from "@/lib/types";
 
 const SOURCE_LABEL: Record<string, { ar: string; en: string }> = {
-  counter_qr: { ar: "العميل عمل سكان لكود الكاونتر", en: "Client scanned the counter code" },
-  staff_scan: { ar: "الموظف عمل سكان لكارت العميل", en: "Staff scanned the client's card" },
+  counter_qr: { ar: "الزبون عمل سكان لكود الكاونتر", en: "Client scanned the counter code" },
+  staff_scan: { ar: "الموظف عمل سكان لكارت الزبون", en: "Staff scanned the client's card" },
   phone: { ar: "بحث برقم الموبايل", en: "Looked up by phone number" },
   staff: { ar: "من لوحة المحل", en: "From the shop dashboard" },
   join_self: { ar: "أول ختم مع التسجيل", en: "First stamp on sign-up" },
@@ -31,7 +31,7 @@ const STATUS_LABEL: Record<string, { ar: string; en: string; tone: "ok" | "wait"
   sending: { ar: "في الطريق", en: "Sending", tone: "wait" },
   failed: { ar: "فشل", en: "Failed", tone: "bad" },
   expired: { ar: "اشتراك الإشعارات انتهى", en: "Subscription expired", tone: "bad" },
-  skipped: { ar: "العميل قافل الإشعارات", en: "Client muted alerts", tone: "muted" },
+  skipped: { ar: "الزبون قافل الإشعارات", en: "Client muted alerts", tone: "muted" },
 };
 
 function label(map: Record<string, { ar: string; en: string }>, key: string | null | undefined, locale: Locale) {
@@ -79,7 +79,7 @@ function headline(e: ActivityEvent, locale: Locale) {
       if (e.details?.gift) return ar ? `استلم ${e.details.gift.title}` : `Got ${e.details.gift.title}`;
       return ar ? "استلم هديته" : "Redeemed a gift";
     case "join":
-      return ar ? "عميل جديد" : "New client";
+      return ar ? "زبون جديد" : "New client";
     case "notification":
       if (e.channel === "whatsapp") {
         if (e.notificationKind === "miss_you") return ar ? "«وحشتنا» على واتساب" : "“We miss you” on WhatsApp";
@@ -165,11 +165,11 @@ function EventRow({ e, locale }: { e: ActivityEvent; locale: Locale }) {
           style={{ backgroundColor: "var(--bg-subtle)" }}
           className="mt-2 space-y-1.5 rounded-xl p-3 ms-12"
         >
-          <DetailRow k={ar ? "العميل" : "Client"} v={<span dir="ltr" className="bidi-ltr">{e.customerName ? `${e.customerName} · ${e.phone}` : e.phone}</span>} />
+          <DetailRow k={ar ? "الزبون" : "Client"} v={<span dir="ltr" className="bidi-ltr">{e.customerName ? `${e.customerName} · ${e.phone}` : e.phone}</span>} />
           {e.kind !== "notification" && (
             <DetailRow
               k={ar ? "مين عملها" : "Done by"}
-              v={staffLine ?? (e.source === "counter_qr" || e.source === "self" ? (ar ? "العميل بنفسه" : "The client") : "—")}
+              v={staffLine ?? (e.source === "counter_qr" || e.source === "self" ? (ar ? "الزبون بنفسه" : "The client") : "—")}
             />
           )}
           {e.kind === "notification" && e.channel === "whatsapp" && (
@@ -259,8 +259,14 @@ export function ActivityLog() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberId, day, state.getActivity]);
 
+  // Up to date whenever the page is opened or comes back to the front
   useEffect(() => {
     void load();
+    const back = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
   }, [load]);
 
   const loadMore = async () => {
@@ -297,19 +303,10 @@ export function ActivityLog() {
           <h2 className="text-lg font-bold text-[var(--ink)]">{ar ? "سجل النشاط" : "Activity log"}</h2>
           <p style={{ color: "var(--ink-muted)" }} className="text-xs font-medium">
             {ar
-              ? "كل ختم وهدية وعميل جديد وإشعار، بالوقت ومين عمله. دوس على أي سطر للتفاصيل."
+              ? "كل ختم وهدية وزبون جديد وإشعار، بالوقت ومين عمله. دوس على أي سطر للتفاصيل."
               : "Every stamp, gift, new client and alert — with time and who did it. Tap a row for details."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="btn-secondary h-9 gap-1.5 px-3 text-xs"
-          aria-label={ar ? "تحديث" : "Refresh"}
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-          <span>{ar ? "تحديث" : "Refresh"}</span>
-        </button>
       </div>
 
       <div className="mb-2 flex flex-wrap gap-2">
@@ -352,7 +349,7 @@ export function ActivityLog() {
 
       {error ? (
         <p style={{ color: "var(--ink-muted)" }} className="py-8 text-center text-sm font-medium">
-          {ar ? "معرفناش نجيب السجل. اتأكد من النت ودوس تحديث." : "Couldn't load the log. Check your connection and refresh."}
+          {ar ? "معرفناش نجيب السجل. اتأكد من النت وافتح الصفحة تاني." : "Couldn't load the log. Check your connection and open the page again."}
         </p>
       ) : loading && events.length === 0 ? (
         <div className="flex justify-center py-10">

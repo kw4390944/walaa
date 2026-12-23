@@ -11,32 +11,11 @@ import { NumberField } from "./number-field";
 import { WhatsAppReminderButton } from "./whatsapp-reminder-button";
 import { ActivityLog } from "./activity-log";
 import { LateRegulars } from "./late-regulars";
+import { Switch } from "./shop/switch";
 import type { Business } from "@/lib/types";
 
 const DEFAULT_MISS_YOU = "We really miss you at {shop}! Your card is waiting for you. Drop by any time.";
 const DEFAULT_MISS_YOU_AR = "وحشتنا جدًا في {shop}! بطاقتك مستنياك، عدّي علينا في أي وقت.";
-
-function Toggle({ on, onClick, testId, label }: { on: boolean; onClick: () => void; testId?: string; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      data-testid={testId}
-      onClick={onClick}
-      style={{ backgroundColor: on ? "var(--bg-dock)" : "var(--border-strong)" }}
-      className="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors"
-    >
-      <span
-        className={cn(
-          "block h-6 w-6 rounded-full bg-white transition-transform duration-150",
-          on ? "translate-x-6 rtl:-translate-x-6" : "translate-x-0",
-        )}
-      />
-    </button>
-  );
-}
 
 interface RemindersSettingsProps {
   business?: Business;
@@ -92,16 +71,7 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
     <div className="space-y-8">
       <h1 className="text-3xl font-bold text-[var(--ink)]">{t.reminders.title}</h1>
 
-      {!state.features.reminders ? (
-        <p
-          data-testid="reminders-locked"
-          className="max-w-2xl rounded-2xl bg-[var(--bg-subtle)] px-5 py-4 text-sm font-medium text-[var(--ink-secondary)]"
-        >
-          {isRtl
-            ? "التذكيرات مش ضمن باقتك الحالية. كلّمنا لو عايز تضيفها."
-            : "Reminders aren't in your current plan. Contact us to add them."}
-        </p>
-      ) : (
+      {state.features.reminders && (
       <div className="grid gap-7 xl:grid-cols-12 xl:items-start">
         {/* Left: Ultra-Simple Reminder Controls (No Industry Preset Clutter) */}
         {canSettings && (
@@ -130,31 +100,11 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={business.remindersEnabled}
-              onClick={() =>
-                state.updateBusiness(business.id, {
-                  remindersEnabled: !business.remindersEnabled,
-                })
-              }
-              style={{
-                backgroundColor: business.remindersEnabled
-                  ? "var(--bg-dock)"
-                  : "var(--border-strong)",
-              }}
-              className="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors"
-            >
-              <span
-                className={cn(
-                  "block h-6 w-6 rounded-full bg-white transition-transform duration-150",
-                  business.remindersEnabled
-                    ? "translate-x-6 rtl:-translate-x-6"
-                    : "translate-x-0",
-                )}
-              />
-            </button>
+            <Switch
+              on={business.remindersEnabled}
+              label={t.reminders.enableInactivity}
+              onClick={() => state.updateBusiness(business.id, { remindersEnabled: !business.remindersEnabled })}
+            />
           </div>
 
           {/* Smart timing: learned per client */}
@@ -167,7 +117,7 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
               <h2 className="text-base font-bold text-[var(--ink)]">
                 {isRtl ? "توقيت ذكي لكل عميل" : "Smart timing for each client"}
               </h2>
-              <Toggle
+              <Switch
                 on={smart}
                 testId="smart-reminders"
                 label={isRtl ? "توقيت ذكي" : "Smart timing"}
@@ -287,7 +237,7 @@ export function RemindersSettings({ business: businessProp }: RemindersSettingsP
                     : "Once, one more cycle after the reminder. Then we stay quiet until they come back."}
                 </p>
               </div>
-              <Toggle
+              <Switch
                 on={missYouOn}
                 testId="miss-you-toggle"
                 label={isRtl ? "رسالة وحشتنا" : "We miss you message"}

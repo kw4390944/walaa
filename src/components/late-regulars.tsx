@@ -83,7 +83,7 @@ export function LateRegulars({ business }: { business: Business }) {
                       <div className="min-w-0">
                         <p className="truncate text-base font-bold text-[var(--ink)]">{name}</p>
                         <p style={{ color: "var(--ink-muted)" }} className="truncate text-xs font-semibold">
-                          {isRtl ? `بييجي ${habit}` : `Comes ${habit}`}
+                          {habit ? (isRtl ? `بييجي ${habit}` : `Comes ${habit}`) : isRtl ? "بقاله فترة ماجاش" : "Hasn't been in a while"}
                         </p>
                       </div>
                     </div>

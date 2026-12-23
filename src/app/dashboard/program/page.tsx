@@ -7,8 +7,8 @@ import { getCopy } from "@/lib/i18n";
 import { useAppState } from "@/lib/design-context";
 import { LoyaltyCard } from "@/components/loyalty-card";
 import { QrCodeSvg } from "@/components/qr-code";
+import { markSetup } from "@/lib/api/shop";
 import { NumberField } from "@/components/number-field";
-import { OwnerAccount } from "@/components/owner-account";
 import { CardExtras } from "@/components/card-extras";
 import { ShopContact } from "@/components/shop-contact";
 import { FeatureSwitches } from "@/components/feature-switches";
@@ -131,6 +131,7 @@ export default function ProgramSettingsPage() {
               (document.activeElement as HTMLElement | null)?.blur();
               const ok = await flushBusinessSaves();
               if (!ok) return;
+              void markSetup("gift");
               setSaved(true);
               setTimeout(() => setSaved(false), 1800);
             }}
@@ -145,6 +146,7 @@ export default function ProgramSettingsPage() {
 
           {/* Shop Join QR Card */}
           <div
+            id="poster"
             style={{
               backgroundColor: "var(--tile-sky)",
               borderRadius: "var(--radius-tile)",
@@ -161,7 +163,10 @@ export default function ProgramSettingsPage() {
               <div className="mt-3.5 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    void markSetup("poster");
+                    window.print();
+                  }}
                   className="btn-primary h-10 px-5 text-sm"
                 >
                   <Printer className="h-4 w-4" />
@@ -170,6 +175,7 @@ export default function ProgramSettingsPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    void markSetup("poster");
                     void navigator.clipboard?.writeText(joinUrl);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1800);
@@ -221,8 +227,6 @@ export default function ProgramSettingsPage() {
       </div>
 
       <FeatureSwitches />
-
-      <OwnerAccount />
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { callRpc } from "./client";
 
 export interface ShopInfoAnswer {
+  /** Only the owner gets it */
+  accessExpiresAt?: string | null;
   phone?: string | null;
   openingHours?: string | null;
   openingHoursAr?: string | null;
@@ -34,4 +36,21 @@ export function saveShopContact(
     p_google_review_url: c.googleReviewUrl,
     ...(locale === "ar" ? { p_opening_hours_ar: c.hours } : { p_opening_hours: c.hours }),
   });
+}
+
+export interface SetupAnswer {
+  done: boolean;
+  gift: boolean;
+  poster: boolean;
+  /** null when the shop can't have helpers */
+  staff: boolean | null;
+  stamp: boolean;
+}
+
+export function getSetup() {
+  return callRpc<SetupAnswer>("owner_get_setup");
+}
+
+export function markSetup(step: "gift" | "poster" | "done") {
+  return callRpc("owner_mark_setup", { p_step: step });
 }
