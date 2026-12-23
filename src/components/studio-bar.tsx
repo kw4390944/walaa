@@ -41,6 +41,8 @@ export function StudioBar({ auto = false }: { auto?: boolean }) {
   const ar = locale === "ar";
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Signing up needs no extras: the phone itself decides between light and dark
+  const joining = pathname.startsWith("/join/");
   const cardSlug = /^\/card\/([a-z0-9-]+)\/?$/.exec(pathname)?.[1] ?? null;
 
   // Dashboard, Admin Control Room and the landing page have their own headers
@@ -82,7 +84,7 @@ export function StudioBar({ auto = false }: { auto?: boolean }) {
               <LogOut className="h-4 w-4 rtl:-scale-x-100" />
             </button>
           )}
-          <ThemeToggle />
+          {!joining && <ThemeToggle />}
           <button
             type="button"
             onClick={() => setLocale(locale === "ar" ? "en" : "ar")}

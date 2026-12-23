@@ -7,6 +7,7 @@ import { liveCodeStatus, newLiveCode } from "@/lib/api/staff";
 import { counterError, stampWord } from "@/lib/counter-text";
 import type { Business, Locale } from "@/lib/types";
 import { QrCodeSvg } from "../qr-code";
+import { RecoveryPrompt, readQuestion, type RecoveryQuestion } from "../recovery-prompt";
 import { ServicePicker, picksStamps, picksToList, type PickMap } from "../service-picker";
 
 const LIFE_SECONDS = 45;
@@ -46,8 +47,11 @@ export function ShopCode({
 
   const codeRef = useRef(code);
   codeRef.current = code;
-  /** The code before this one: a customer may have opened it just before it was replaced */
-  const beforeRef = useRef<string | null>(null);
+  /** Earlier codes still worth asking about: the one just replaced, and those someone scanned and is typing after */
+  const beforeRef = useRef<string[]>([]);
+  const [question, setQuestion] = useState<RecoveryQuestion | null>(null);
+  /** Answered here, in case an older reply still carries them */
+  const answeredRef = useRef(new Set<string>());
   const lastTouchRef = useRef(Date.now());
   const claimedRef = useRef(new Set<string>());
   const onClaimRef = useRef(onClaim);
@@ -83,7 +87,7 @@ export function ShopCode({
   const mint = useCallback(async () => {
     const res = await newLiveCode(service ? JSON.parse(picksKey) : undefined);
     if (res.ok && res.data.token) {
-      beforeRef.current = codeRef.current?.token ?? null;
+      if (codeRef.current) beforeRef.current.push(codeRef.current.token);
       setCode({ token: String(res.data.token), until: Date.now() + LIFE_SECONDS * 1000 });
       setLeft(LIFE_SECONDS);
       setError(null);
@@ -141,28 +145,49 @@ export function ShopCode({
     return () => window.clearInterval(timer);
   }, [active, error, mint, restAfter]);
 
+  const heard = useCallback((answer: Record<string, unknown>) => {
+    const q = readQuestion(answer.question);
+    if (q && answeredRef.current.has(q.id)) return;
+    if (q) lastTouchRef.current = Date.now();
+    setQuestion((shown) => (shown?.id === q?.id ? shown : (q ?? shown)));
+  }, []);
+
+  /** Asks about one code. "held": someone scanned it and has not finished yet. */
+  const ask = useCallback(
+    async (which: string): Promise<"used" | "held" | "free" | "unknown"> => {
+      const res = await liveCodeStatus(which);
+      if (!res.ok) return res.code === "NETWORK" ? "unknown" : "free";
+      heard(res.data);
+      if (claimedRef.current.has(which)) return "free";
+      if (res.data.used === true) {
+        claimedRef.current.add(which);
+        lastTouchRef.current = Date.now();
+        onClaimRef.current(res.data);
+        return "used";
+      }
+      if (res.data.held !== true) return "free";
+      // A customer is in the middle of it: not the time to dim
+      lastTouchRef.current = Date.now();
+      return "held";
+    },
+    [heard],
+  );
+
   // Who used it?
   const token = code?.token ?? null;
   useEffect(() => {
     if (!active || !token) return;
     let stopped = false;
     let busy = false;
-    const ask = async (which: string) => {
-      const res = await liveCodeStatus(which);
-      if (!res.ok || res.data.used !== true || claimedRef.current.has(which)) return false;
-      claimedRef.current.add(which);
-      lastTouchRef.current = Date.now();
-      onClaimRef.current(res.data);
-      return true;
-    };
     const check = async () => {
       if (busy || stopped) return;
       busy = true;
       try {
-        const before = beforeRef.current;
-        beforeRef.current = null;
-        if (before && !claimedRef.current.has(before)) await ask(before);
-        if (!stopped && (await ask(token))) {
+        for (const before of [...beforeRef.current]) {
+          const state = await ask(before);
+          if (state === "used" || state === "free") beforeRef.current = beforeRef.current.filter((t) => t !== before);
+        }
+        if (!stopped && (await ask(token)) === "used") {
           setCode(null);
           if (service) setPicks({});
         }
@@ -177,7 +202,7 @@ export function ShopCode({
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [active, token, service]);
+  }, [active, token, service, ask]);
 
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const wake = () => {
@@ -259,6 +284,23 @@ export function ShopCode({
           <div className={`flex h-full w-full items-center justify-center transition-opacity ${resting ? "opacity-15" : ""}`}>{face}</div>
           {resume}
         </FullScreen>
+      )}
+
+      {question && (
+        <RecoveryPrompt
+          key={question.id}
+          question={question}
+          locale={locale}
+          onDone={(q, stamped) => {
+            answeredRef.current.add(q.id);
+            setQuestion(null);
+            lastTouchRef.current = Date.now();
+            // Show the stamp now instead of at the next check
+            if (stamped) void ask(q.token);
+            // One question per code: whoever tries again needs a new one
+            if (q.token === codeRef.current?.token) setCode(null);
+          }}
+        />
       )}
     </div>
   );

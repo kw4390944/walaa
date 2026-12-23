@@ -539,7 +539,8 @@ export function StaffView({ business: businessProp }: { business?: Business; emb
             business={business}
             locale={locale}
             onClaim={(a) => {
-              if (!a.card) return;
+              // A card handed to a new phone uses the code too, without a stamp when it was stamped just before
+              if (!a.card || !a.transactionId) return;
               showStamp({
                 card: readCard(a.card as Record<string, unknown>),
                 txId: a.transactionId ? String(a.transactionId) : null,

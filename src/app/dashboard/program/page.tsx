@@ -9,6 +9,7 @@ import { LoyaltyCard } from "@/components/loyalty-card";
 import { QrCodeSvg } from "@/components/qr-code";
 import { NumberField } from "@/components/number-field";
 import { OwnerAccount } from "@/components/owner-account";
+import { FirstStampSwitch } from "@/components/first-stamp-switch";
 import { FeatureSwitches } from "@/components/feature-switches";
 
 export default function ProgramSettingsPage() {
@@ -137,6 +138,8 @@ export default function ProgramSettingsPage() {
             {saved && <Check className="h-4 w-4" />}
             <span>{saved ? t.dashboard.saved : t.dashboard.saveChanges}</span>
           </button>
+
+          <FirstStampSwitch />
 
           {/* Shop Join QR Card */}
           <div

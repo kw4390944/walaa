@@ -25,6 +25,10 @@ export interface Business {
   rewardTitle: string;
   rewardTitleAr: string;
   stampCooldownMinutes: number;
+  /** Earlier addresses of the shop: a phone may have its card saved under one */
+  oldSlugs?: string[];
+  /** False: the shop is stopped or not ready, so nobody can join */
+  takesCards?: boolean;
   remindersEnabled: boolean;
   inactivityDays: number;
   minDaysBetweenReminders: number;

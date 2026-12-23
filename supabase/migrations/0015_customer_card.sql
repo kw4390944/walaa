@@ -162,6 +162,55 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.public_get_shop(p_slug TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp'
+AS $$
+DECLARE
+  v_biz RECORD;
+  v_prog RECORD;
+  v_found BOOLEAN;
+  v_extras JSONB;
+BEGIN
+  SELECT id, slug, category, name, name_ar, address, address_ar, card_theme
+  INTO v_biz
+  FROM public.businesses
+  WHERE slug = public.walaa_resolve_slug(p_slug);
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'NOT_FOUND');
+  END IF;
+
+  SELECT stamps_required, reward_title, reward_title_ar
+  INTO v_prog
+  FROM public.loyalty_programs
+  WHERE business_id = v_biz.id AND is_active = true
+  LIMIT 1;
+  v_found := FOUND;
+  v_extras := public.walaa_public_extras(v_biz.id);
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'business', jsonb_build_object(
+      'id', v_biz.id,
+      'slug', v_biz.slug,
+      'oldSlugs', public.walaa_old_slugs(v_biz.id),
+      'category', v_biz.category,
+      'name', v_biz.name,
+      'nameAr', COALESCE(v_biz.name_ar, v_biz.name),
+      'neighborhood', COALESCE(v_biz.address, ''),
+      'neighborhoodAr', COALESCE(v_biz.address_ar, v_biz.address, ''),
+      'stampsRequired', COALESCE(v_prog.stamps_required, 5),
+      'rewardTitle', COALESCE(v_prog.reward_title, 'Free Reward'),
+      'rewardTitleAr', COALESCE(v_prog.reward_title_ar, 'هدية مجانية')
+    ) || v_extras || jsonb_build_object(
+      -- False: the sign-up page says so instead of asking for a number
+      'takesCards', v_found AND (v_extras->>'active')::BOOLEAN
+                    AND (v_extras->>'stampMode' = 'service' OR btrim(COALESCE(v_prog.reward_title_ar, '')) <> ''))
+  );
+END;
+$$;
+
 -- ------------------------------------------------------------------------------
 -- 4. The card
 -- ------------------------------------------------------------------------------
@@ -231,6 +280,7 @@ BEGIN
     'business', jsonb_build_object(
       'id', v_biz.id,
       'slug', v_biz.slug,
+      'oldSlugs', public.walaa_old_slugs(v_biz.id),
       'category', v_biz.category,
       'name', v_biz.name,
       'nameAr', COALESCE(v_biz.name_ar, v_biz.name),
@@ -288,7 +338,7 @@ BEGIN
   UPDATE public.stamp_qr_tokens t
   SET held_until = COALESCE(t.held_until, NOW() + INTERVAL '4 minutes')
   FROM public.businesses b
-  WHERE b.id = t.business_id AND b.slug = trim(p_slug) AND t.token = trim(p_token)
+  WHERE b.id = t.business_id AND b.slug = public.walaa_resolve_slug(p_slug) AND t.token = trim(p_token)
     AND t.used_at IS NULL AND (t.expires_at > NOW() OR t.held_until > NOW())
   RETURNING t.held_until INTO v_until;
   RETURN jsonb_build_object('ok', v_until IS NOT NULL, 'until', v_until);
@@ -321,7 +371,7 @@ DECLARE
   v_res JSONB;
   v_stamped BOOLEAN := FALSE;
 BEGIN
-  SELECT * INTO v_biz FROM public.businesses WHERE slug = trim(p_slug) LIMIT 1;
+  SELECT * INTO v_biz FROM public.businesses WHERE slug = public.walaa_resolve_slug(p_slug);
   IF NOT FOUND THEN
     RETURN jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
   END IF;
@@ -335,6 +385,11 @@ BEGIN
   SELECT * INTO v_prog FROM public.loyalty_programs WHERE business_id = v_biz.id AND is_active = true LIMIT 1;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('ok', false, 'code', 'SHOP_NOT_ACTIVE');
+  END IF;
+  v_service := public.walaa_has_feature(v_biz.id, 'service_stamps');
+  -- The shop has not written its gift yet: nothing to promise
+  IF NOT v_service AND btrim(COALESCE(v_prog.reward_title_ar, '')) = '' THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'GIFT_NOT_SET');
   END IF;
 
   IF length(trim(COALESCE(p_claim_token, ''))) >= 16 THEN
@@ -406,7 +461,6 @@ BEGIN
     SELECT m.id, m.branch_id INTO v_member FROM public.business_members m
     WHERE m.business_id = v_biz.id AND (m.user_id = v_tok.created_by OR m.role = 'owner')
     ORDER BY (m.user_id = v_tok.created_by) DESC NULLS LAST LIMIT 1;
-    v_service := public.walaa_has_feature(v_biz.id, 'service_stamps');
     v_res := public.walaa_apply_stamp(
       p_card_id => v_card_id, p_member_id => v_member.id, p_source => 'join_self',
       p_delta => CASE WHEN v_service THEN COALESCE(v_tok.stamps, 1) ELSE 1 END,
@@ -436,7 +490,7 @@ DECLARE
   v_tok public.stamp_qr_tokens;
   v_req public.card_recovery_requests;
 BEGIN
-  SELECT id INTO v_biz_id FROM public.businesses WHERE slug = trim(p_slug);
+  SELECT id INTO v_biz_id FROM public.businesses WHERE slug = public.walaa_resolve_slug(p_slug);
   IF v_biz_id IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
   END IF;
@@ -510,7 +564,7 @@ DECLARE
 BEGIN
   RETURN (
     SELECT COALESCE(jsonb_agg(jsonb_build_object(
-             'id', r.id, 'name', bm.display_name, 'phoneLast4', right(c.phone_e164, 4),
+             'id', r.id, 'token', r.stamp_token, 'name', bm.display_name, 'phoneLast4', right(c.phone_e164, 4),
              'expiresAt', r.expires_at) ORDER BY r.created_at), '[]'::jsonb)
     FROM public.card_recovery_requests r
     JOIN public.loyalty_cards lc ON lc.id = r.card_id
@@ -587,6 +641,59 @@ BEGIN
 END;
 $$;
 
+/*
+ * The counter screen's regular question about its code, as in 0014, plus:
+ * held = someone scanned it and is still typing; question = a customer with a new phone is waiting for a yes.
+ */
+CREATE OR REPLACE FUNCTION public.owner_get_stamp_token_status(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $$
+DECLARE
+  v_biz_id UUID := public.walaa_require('stamp');
+  v_tok RECORD;
+  v_card JSONB;
+  v_tx public.stamp_transactions;
+  v_question JSONB;
+BEGIN
+  SELECT * INTO v_tok FROM public.stamp_qr_tokens WHERE token = trim(p_token) AND business_id = v_biz_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', FALSE, 'code', 'INVALID_TOKEN');
+  END IF;
+  v_question := public.owner_list_recovery_requests()->0;
+  IF v_tok.used_at IS NULL THEN
+    RETURN jsonb_build_object('ok', TRUE, 'used', FALSE, 'expired', v_tok.expires_at <= NOW(),
+                              'held', COALESCE(v_tok.held_until > NOW(), FALSE), 'question', v_question);
+  END IF;
+
+  v_card := public.walaa_counter_card(v_tok.used_by_card_id);
+  SELECT * INTO v_tx FROM public.stamp_transactions
+  WHERE card_id = v_tok.used_by_card_id AND created_at = v_tok.used_at
+    AND public.walaa_is_visit(type, source, NULL)
+  LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'ok', TRUE,
+    'used', TRUE,
+    'expired', FALSE,
+    'cardId', v_tok.used_by_card_id,
+    'customerName', COALESCE(v_card->>'customerName', v_card->>'phoneE164'),
+    'currentStamps', (v_card->>'currentStamps')::INT,
+    'rewardsAvailable', (v_card->>'rewardsAvailable')::INT,
+    'stampsRequired', (v_card->>'stampsRequired')::INT,
+    'delta', v_tx.delta,
+    'rewardsEarned', COALESCE((v_tx.details->>'rewards_earned')::INT, 0),
+    'transactionId', v_tx.id,
+    'reversed', v_tx.reversed_at IS NOT NULL,
+    'card', v_card,
+    'question', v_question
+  );
+END;
+$$;
+
 -- ------------------------------------------------------------------------------
 -- 7. "My details" and sharing
 -- ------------------------------------------------------------------------------
@@ -658,7 +765,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp'
 AS $$
   SELECT split_part(btrim(bm.display_name), ' ', 1)
   FROM public.business_memberships bm JOIN public.businesses b ON b.id = bm.business_id
-  WHERE b.slug = trim(p_slug) AND b.referral_enabled AND bm.share_code = upper(trim(p_ref));
+  WHERE b.slug = public.walaa_resolve_slug(p_slug) AND b.referral_enabled AND bm.share_code = upper(trim(p_ref));
 $$;
 
 -- ------------------------------------------------------------------------------
@@ -952,6 +1059,192 @@ BEGIN
 END;
 $function$;
 
+-- The dashboard's reminder log was the last place that showed a name from another shop.
+-- Same as before, except customer_name in the log.
+CREATE OR REPLACE FUNCTION public.owner_get_workspace()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $$
+DECLARE
+  c_full_limit CONSTANT INT := 300;
+  c_page CONSTANT INT := 50;
+  v_uid UUID := auth.uid();
+  v_profile RECORD;
+  v_actor RECORD;
+  v_member RECORD;
+  v_biz_id UUID;
+  v_biz public.businesses;
+  v_prog RECORD;
+  v_perms JSONB;
+  v_is_owner BOOLEAN;
+  v_profile_json JSONB;
+  v_see_cards BOOLEAN;
+  v_see_due BOOLEAN;
+  v_see_totals BOOLEAN;
+  v_total INT := 0;
+  v_paged BOOLEAN := FALSE;
+  v_cards JSONB := '[]'::jsonb;
+  v_due JSONB := '[]'::jsonb;
+  v_totals JSONB := NULL;
+  v_logs JSONB := '[]'::jsonb;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'NOT_AUTHENTICATED';
+  END IF;
+
+  SELECT * INTO v_profile FROM public.owner_profiles WHERE id = v_uid;
+  IF FOUND THEN
+    v_is_owner := TRUE;
+    v_biz_id := v_profile.business_id;
+    v_profile_json := to_jsonb(v_profile) || jsonb_build_object('kind', 'owner');
+    v_perms := public.walaa_role_permissions('manager');
+  ELSE
+    SELECT * INTO v_member FROM public.business_members
+    WHERE user_id = v_uid AND role = 'staff' LIMIT 1;
+    IF NOT FOUND THEN
+      RETURN jsonb_build_object('profile', NULL);
+    END IF;
+    SELECT * INTO v_actor FROM public.walaa_actor();
+    v_is_owner := FALSE;
+    v_biz_id := v_member.business_id;
+    v_perms := v_member.permissions;
+    -- Staff see the shop's subscription end as their own access window
+    v_profile_json := jsonb_build_object(
+      'kind', 'staff',
+      'id', v_uid,
+      'role', 'staff',
+      'member_id', v_member.id,
+      'full_name', v_member.display_name,
+      'username', v_member.username,
+      'staff_role', v_member.staff_role,
+      'permissions', v_member.permissions,
+      'is_active', v_member.is_active,
+      'business_id', v_member.business_id,
+      'access_expires_at', CASE WHEN COALESCE(v_actor.active, FALSE)
+        THEN (SELECT MAX(access_expires_at) FROM public.owner_profiles
+              WHERE business_id = v_member.business_id AND role = 'owner')
+        ELSE NULL END);
+  END IF;
+
+  SELECT * INTO v_biz FROM public.businesses WHERE id = v_biz_id;
+  SELECT * INTO v_prog FROM public.loyalty_programs WHERE business_id = v_biz_id AND is_active = true LIMIT 1;
+
+  v_see_cards := v_is_owner OR COALESCE((v_perms->>'view_customers')::BOOLEAN, FALSE)
+                 OR COALESCE((v_perms->>'send_reminders')::BOOLEAN, FALSE)
+                 OR COALESCE((v_perms->>'view_reports')::BOOLEAN, FALSE);
+  v_see_due := v_is_owner OR COALESCE((v_perms->>'send_reminders')::BOOLEAN, FALSE);
+  v_see_totals := v_is_owner OR COALESCE((v_perms->>'view_reports')::BOOLEAN, FALSE)
+                  OR COALESCE((v_perms->>'view_customers')::BOOLEAN, FALSE);
+
+  IF public.has_active_owner_access() THEN
+    SELECT jsonb_build_object(
+      'clients', COUNT(*),
+      'visits', COALESCE(SUM(bm.total_visits), 0),
+      'returning', COUNT(*) FILTER (WHERE bm.total_visits >= 2),
+      'giftsReady', COALESCE(SUM(lc.rewards_available), 0),
+      'giftsRedeemed', COALESCE(SUM(lc.total_rewards_redeemed), 0)
+    ), COUNT(*)
+    INTO v_totals, v_total
+    FROM public.loyalty_cards lc
+    JOIN public.business_memberships bm ON bm.id = lc.membership_id
+    WHERE lc.business_id = v_biz_id;
+
+    v_paged := v_total > c_full_limit;
+    IF NOT v_see_totals THEN
+      v_totals := NULL;
+    END IF;
+
+    IF v_see_cards THEN
+      SELECT COALESCE(jsonb_agg(public.walaa_card_json(lc, bm, c) ORDER BY bm.updated_at DESC, lc.id), '[]'::jsonb)
+      INTO v_cards
+      FROM (
+        SELECT lc0.id
+        FROM public.loyalty_cards lc0
+        JOIN public.business_memberships bm0 ON bm0.id = lc0.membership_id
+        WHERE lc0.business_id = v_biz_id
+        ORDER BY bm0.updated_at DESC, lc0.id
+        LIMIT CASE WHEN v_paged THEN c_page ELSE c_full_limit END
+      ) pick
+      JOIN public.loyalty_cards lc ON lc.id = pick.id
+      JOIN public.business_memberships bm ON bm.id = lc.membership_id
+      JOIN public.customers c ON c.id = bm.customer_id;
+    ELSE
+      v_paged := TRUE;  -- staff without the list search the server instead
+    END IF;
+
+    IF v_see_due THEN
+      -- Due now, by each client's own rhythm (see walaa_reminder_plan)
+      SELECT COALESCE(jsonb_agg(public.walaa_card_json(lc, bm, c)
+                                || jsonb_build_object('reminderStage', pick.stage,
+                                                      'reminderDays', pick.days,
+                                                      'reminderLearned', pick.learned,
+                                                      'reminderDueAt', pick.due_at)
+                                ORDER BY pick.due_at), '[]'::jsonb)
+      INTO v_due
+      FROM (
+        SELECT lc0.id, rp.stage, rp.days, rp.learned, rp.due_at
+        FROM public.loyalty_cards lc0
+        JOIN public.business_memberships bm0 ON bm0.id = lc0.membership_id
+        CROSS JOIN LATERAL public.walaa_reminder_plan(v_biz, bm0) rp
+        WHERE lc0.business_id = v_biz_id
+          AND bm0.notifications_enabled
+          AND rp.stage > 0
+          AND rp.due_at <= NOW()
+          AND (bm0.last_reminder_sent_at IS NULL
+               OR bm0.last_reminder_sent_at < NOW() - make_interval(days => v_biz.min_days_between_reminders))
+        ORDER BY rp.due_at
+        LIMIT 100
+      ) pick
+      JOIN public.loyalty_cards lc ON lc.id = pick.id
+      JOIN public.business_memberships bm ON bm.id = lc.membership_id
+      JOIN public.customers c ON c.id = bm.customer_id;
+
+      SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'id', l.id,
+        'customerName', l.customer_name,
+        'kind', l.kind,
+        'channel', l.channel,
+        'status', l.status,
+        'preview', l.body,
+        'createdAt', l.created_at
+      ) ORDER BY l.created_at DESC), '[]'::jsonb)
+      INTO v_logs
+      FROM (
+        SELECT nl.id, COALESCE(bm.display_name, c.phone_e164) AS customer_name,
+               nl.kind, nl.channel, nl.status, nl.body, nl.created_at
+        FROM public.notification_logs nl
+        JOIN public.customers c ON c.id = nl.customer_id
+        LEFT JOIN public.business_memberships bm ON bm.id = nl.membership_id
+        WHERE nl.business_id = v_biz_id
+        ORDER BY nl.created_at DESC
+        LIMIT 25
+      ) l;
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'profile', v_profile_json,
+    'business', to_jsonb(v_biz),
+    'program', to_jsonb(v_prog),
+    'cards', v_cards,
+    'cardsTotal', v_total,
+    'cardsPaged', v_paged,
+    'totals', v_totals,
+    'due', v_due,
+    'logs', v_logs,
+    'plan', (SELECT jsonb_build_object('id', pl.id, 'name', pl.name, 'nameAr', pl.name_ar,
+                                       'features', public.walaa_plan_features(v_biz_id))
+             FROM public.owner_profiles op JOIN public.plans pl ON pl.id = op.plan_id
+             WHERE op.business_id = v_biz_id ORDER BY (op.role = 'admin') DESC, op.created_at LIMIT 1),
+    'features', public.walaa_features(v_biz_id),
+    'switches', public.walaa_owner_switches(v_biz_id),
+    'catalog', public.walaa_catalog_json(v_biz_id, FALSE)
+  );
+END;
+$$;
+
 -- ------------------------------------------------------------------------------
 -- 9. Who may call what
 -- ------------------------------------------------------------------------------
@@ -967,6 +1260,8 @@ GRANT EXECUTE ON FUNCTION public.push_enqueue_due_reminders(BOOLEAN) TO service_
 GRANT EXECUTE ON FUNCTION public.push_claim_batch(INT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.push_report_results(JSONB) TO service_role;
 
+REVOKE EXECUTE ON FUNCTION public.owner_get_stamp_token_status(TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.owner_get_stamp_token_status(TEXT) TO authenticated;
 REVOKE EXECUTE ON FUNCTION public.owner_list_recovery_requests() FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.owner_answer_recovery(UUID, BOOLEAN) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.owner_list_recovery_requests() TO authenticated;
@@ -978,7 +1273,7 @@ DECLARE
   f TEXT;
 BEGIN
   FOREACH f IN ARRAY ARRAY[
-    'public_get_card_by_token(TEXT)', 'public_get_card_version(TEXT)', 'public_get_card_history(TEXT)',
+    'public_get_shop(TEXT)', 'public_get_card_by_token(TEXT)', 'public_get_card_version(TEXT)', 'public_get_card_history(TEXT)',
     'public_hold_stamp_token(TEXT, TEXT)', 'public_enroll_customer(TEXT, TEXT, TEXT, TEXT, TEXT)',
     'public_request_recovery(TEXT, TEXT, TEXT)', 'public_check_recovery(TEXT)',
     'public_update_my_name(TEXT, TEXT)', 'public_delete_my_card(TEXT)',

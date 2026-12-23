@@ -5,7 +5,8 @@ import { notFound, useRouter } from "next/navigation";
 import { useAppState } from "@/lib/design-context";
 import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
 import { parsePublicExtras } from "@/lib/catalog";
-import { applyCardManifest, cardPath, getSavedCardToken } from "@/lib/card-storage";
+import { applyCardManifest, cardPath, getSavedCardToken, saveCardToken } from "@/lib/card-storage";
+import { holdCode } from "@/lib/api/join";
 import { EnrollmentView } from "@/components/enrollment-view";
 import type { Business, BusinessCategory } from "@/lib/types";
 
@@ -37,7 +38,10 @@ export default function JoinBusinessPage({
       );
       return;
     }
-    if (claim) setClaimToken(claim);
+    if (claim) {
+      setClaimToken(claim);
+      void holdCode(slug, claim);
+    }
   }, [slug, router]);
 
   useEffect(() => {
@@ -60,7 +64,7 @@ export default function JoinBusinessPage({
           setMissing(true);
         } else {
           const name = String(bizRaw.name ?? "Shop");
-          const mapped: Business = {
+          const mapped = {
             id: String(bizRaw.id),
             slug: String(bizRaw.slug),
             name,
@@ -83,7 +87,16 @@ export default function JoinBusinessPage({
             birthdayMessage: "",
             birthdayMessageAr: "",
             ...parsePublicExtras(bizRaw),
-          };
+          } satisfies Business;
+          // The shop changed its address since this phone got its card
+          const saved = [mapped.slug, ...mapped.oldSlugs].map(getSavedCardToken).find(Boolean);
+          if (saved) {
+            const claim = new URLSearchParams(window.location.search).get("claim");
+            saveCardToken(mapped.slug, saved);
+            setRedirecting(true);
+            router.replace(cardPath(mapped.slug, saved) + (claim ? `&claim=${encodeURIComponent(claim)}` : ""));
+            return;
+          }
           setRemoteBusiness(mapped);
         }
       } catch {
@@ -95,7 +108,7 @@ export default function JoinBusinessPage({
     return () => {
       cancelled = true;
     };
-  }, [slug, localMatch]);
+  }, [slug, localMatch, router]);
 
   const business = localMatch ?? remoteBusiness;
 

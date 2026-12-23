@@ -361,6 +361,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (savedDir === "daylight" || savedDir === "nocturne") {
         document.documentElement.dataset.direction = savedDir;
         setDirection(savedDir);
+      } else if (
+        // Customers who never chose follow their phone (sign-up has no switch)
+        /^\/(join|card)\//.test(window.location.pathname) &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+      ) {
+        document.documentElement.dataset.direction = "nocturne";
+        setDirection("nocturne");
       }
       if (savedLocale === "en" || savedLocale === "ar") {
         document.documentElement.lang = savedLocale;

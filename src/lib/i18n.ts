@@ -21,10 +21,10 @@ export const COPY = {
       phonePlaceholder: "010 1234 5678",
       nameLabel: "الاسم (اختياري)",
       namePlaceholder: "كريم حسن",
-      cta: "استلم بطاقتك",
-      instantNote: "بدون تطبيق أو كلمة سر",
+      cta: "خد كارتك",
+      instantNote: "من غير تطبيق ولا كلمة سر",
       invalidPhone: "اكتب رقم موبايل مصري صحيح",
-      existingNumberNotice: "رقمك مسجل عندنا بالفعل 👌 اطلب من المحل يبعتلك رابط بطاقتك على واتساب وكل أختامك هترجع.",
+      existingNumberNotice: "الرقم ده ليه كارت هنا. صوّر الكود اللي على شاشة الكاشير، وكارتك يرجعلك بأختامه.",
     },
     card: {
       myCards: "بطاقاتي",
@@ -131,7 +131,7 @@ export const COPY = {
       cta: "Get my card",
       instantNote: "No app or password needed",
       invalidPhone: "Enter a valid Egyptian number",
-      existingNumberNotice: "You're already a member 👌 Ask the shop to send your card link on WhatsApp and all your stamps come back.",
+      existingNumberNotice: "This number has a card here. Scan the code on the cashier's screen and your card comes back with its stamps.",
     },
     card: {
       myCards: "My Cards",

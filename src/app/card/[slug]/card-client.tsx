@@ -62,6 +62,7 @@ function mapRemoteCard(c: Record<string, unknown>): LoyaltyCardRecord {
     notificationsEnabled: Boolean(c.notificationsEnabled ?? c.notifications_enabled ?? true),
     reminderStatus: "scheduled",
     daysSinceLastVisit: 0,
+    pending: Boolean(c.pending),
   };
 }
 
@@ -157,6 +158,7 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
     const isPreviewParam = search.get("preview") === "1";
     const urlToken = search.get("t");
 
+    const tokenBefore = getSavedCardToken(slug);
     // A card link (?t=…) restores the card on this device / home-screen app
     if (urlToken && CARD_TOKEN_RE.test(urlToken)) {
       saveCardToken(slug, urlToken.toLowerCase());
@@ -227,9 +229,15 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
         if (cancelled) return;
 
         if (!error && data && data.ok === false && (data.error === "NOT_FOUND" || data.error === "INVALID_TOKEN")) {
-          // The shop deleted this card: only now is it safe to forget it
+          // An old link or icon, on a phone that already has the newer card
+          if (tokenBefore && tokenBefore !== savedToken) {
+            saveCardToken(slug, tokenBefore);
+            window.location.replace(cardPath(slug, tokenBefore) + (claimToken ? `&claim=${encodeURIComponent(claimToken)}` : ""));
+            return;
+          }
+          // The shop deleted this card, or it moved to a newer phone: only now is it safe to forget it
           forgetCard(slug);
-          router.replace(`/join/${slug}`);
+          router.replace(claimToken ? `/join/${slug}?claim=${encodeURIComponent(claimToken)}` : `/join/${slug}`);
           return;
         }
 
@@ -243,6 +251,8 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
         const biz = data.business as Record<string, unknown>;
         const card = data.card as Record<string, unknown>;
         cacheCard(slug, biz, card);
+        // The shop has a new address: its next code will look for the card there
+        if (typeof biz.slug === "string" && biz.slug !== slug) saveCardToken(biz.slug, savedToken);
         setRemoteBusiness(mapRemoteBusiness(biz));
         setRemoteCard(mapRemoteCard(card));
         setOfflineSince(null);
@@ -336,6 +346,16 @@ export default function CustomerCardPage({ slug }: { slug: string }) {
           {isRtl
             ? `أنت أوفلاين — دي آخر نسخة محفوظة (${new Date(offlineSince).toLocaleDateString("ar-EG")})`
             : `You're offline — showing your last saved card (${new Date(offlineSince).toLocaleDateString("en-GB")})`}
+        </p>
+      )}
+      {remoteCard?.pending && !banner && (
+        <p
+          role="status"
+          data-testid="card-waiting"
+          style={{ backgroundColor: "var(--warning-soft)", color: "var(--warning)" }}
+          className="mx-auto mt-3 w-[calc(100%-2rem)] max-w-[408px] rounded-2xl px-4 py-3 text-center text-[15px] font-bold leading-relaxed"
+        >
+          {isRtl ? "كارتك مستني أول ختم. ورّي الكود للكاشير." : "Your card is waiting for its first stamp. Show the code to the cashier."}
         </p>
       )}
       <CustomerCardView

@@ -95,8 +95,12 @@ export function parsePublicExtras(b: Record<string, unknown>): {
   stampMode: "visit" | "service";
   menu: ShopService[];
   gifts: ShopGift[];
+  oldSlugs: string[];
+  takesCards: boolean;
 } {
   return {
+    oldSlugs: Array.isArray(b.oldSlugs) ? b.oldSlugs.map(String) : [],
+    takesCards: b.takesCards !== false && b.active !== false,
     stampMode: b.stampMode === "service" ? "service" : "visit",
     menu: parseServices(b.menu),
     gifts: parseGifts(b.gifts),

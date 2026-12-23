@@ -1,18 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Store } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { getCopy } from "@/lib/i18n";
 import { springs } from "@/lib/motion";
 import { useAppState } from "@/lib/design-context";
 import { normalizeEgyptPhone } from "@/lib/domain";
-import { getBrowserSupabase, isSupabaseConfigured } from "@/lib/supabase-live";
+import { isSupabaseConfigured } from "@/lib/supabase-live";
 import { cardPath, saveCardToken } from "@/lib/card-storage";
+import { askForCard, joinShop, rememberAsk, rememberedAsk } from "@/lib/api/join";
 import { IndustryEmblem } from "./industry-icons";
 import { GiftList, MenuList } from "./menu-list";
+import { RecoveryWait } from "./recovery-wait";
 import type { Business } from "@/lib/types";
 
 interface EnrollmentViewProps {
@@ -36,8 +38,15 @@ export function EnrollmentView({
   const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [recoveryNotice, setRecoveryNotice] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** Waiting for the cashier to hand over the old card */
+  const [ask, setAsk] = useState<string | null>(null);
+  const [closed, setClosed] = useState(business.takesCards === false);
+
+  useEffect(() => {
+    if (!embedded) setAsk(rememberedAsk(business.slug));
+  }, [embedded, business.slug]);
 
   const shopName = locale === "ar" ? business.nameAr : business.name;
   const neighborhood = locale === "ar" ? business.neighborhoodAr : business.neighborhood;
@@ -55,11 +64,50 @@ export function EnrollmentView({
   // Signed-in owner sees their own unfiltered copy here: respect the menu switch
   const showMenu = menuItems.length > 0 && (business.id !== state.activeBusiness?.id || state.features.menu);
 
+  const openCard = (qrToken: string) => {
+    saveCardToken(business.slug, qrToken);
+    router.replace(cardPath(business.slug, qrToken));
+  };
+
+  const joinError = (code: string) => {
+    const ar = locale === "ar";
+    if (code === "INVALID_PHONE") return t.join.invalidPhone;
+    if (code === "RATE_LIMITED")
+      return ar
+        ? "في ناس كتير بتسجّل دلوقتي. جرّب كمان شوية، أو صوّر الكود اللي على شاشة الكاشير."
+        : "Too many sign-ups right now. Try again in a few minutes, or scan the code on the cashier's screen.";
+    if (code === "NETWORK") return ar ? "النت مش واصل. جرّب تاني." : "No connection. Try again.";
+    return ar ? "حصلت مشكلة. جرّب تاني." : "Something went wrong. Try again.";
+  };
+
+  const askCashier = async (normalized: string, claim: string) => {
+    const res = await askForCard(business.slug, normalized, claim);
+    if (res.ok) {
+      rememberAsk(business.slug, res.data.request);
+      setAsk(res.data.request);
+    } else if (res.code === "NEEDS_LIVE_CODE") {
+      setRecoveryNotice(t.join.existingNumberNotice);
+    } else if (res.code === "RATE_LIMITED") {
+      setErrorMsg(locale === "ar" ? "جرّبت كذا مرة. استنى شوية وجرّب تاني." : "Too many tries. Wait a little and try again.");
+    } else {
+      setErrorMsg(joinError(res.code));
+    }
+  };
+
+  const endAsk = (why: "denied" | "expired" | "cancelled") => {
+    rememberAsk(business.slug, null);
+    setAsk(null);
+    const ar = locale === "ar";
+    if (why === "denied") setErrorMsg(ar ? "الكاشير ماوافقش. اتأكد من رقمك." : "The cashier said no. Check your number.");
+    if (why === "expired")
+      setRecoveryNotice(ar ? "الوقت خلص. صوّر الكود اللي على شاشة الكاشير تاني." : "Time ran out. Scan the code on the cashier's screen again.");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
-    setRecoveryNotice(false);
+    setRecoveryNotice(null);
 
     if (!embedded && isSupabaseConfigured()) {
       const normalized = normalizeEgyptPhone(phone);
@@ -67,55 +115,23 @@ export function EnrollmentView({
         setErrorMsg(t.join.invalidPhone);
         return;
       }
-      const sb = getBrowserSupabase();
-      if (sb) {
-        setSubmitting(true);
-        try {
-          const { data, error } = await sb.rpc("public_enroll_customer", {
-            p_slug: business.slug,
-            p_phone_e164: normalized,
-            p_full_name: fullName.trim().slice(0, 60) || null,
-            p_claim_token: claimToken || null,
-          });
-          if (error || !data) {
-            setErrorMsg(
-              locale === "ar"
-                ? "حصلت مشكلة في الاتصال — اتأكد من النت وجرب تاني"
-                : "Connection problem — check your internet and try again",
-            );
-            setSubmitting(false);
-            return;
-          }
-          if (!data.ok) {
-            if (data.code === "EXISTING_NEEDS_RECOVERY") {
-              setRecoveryNotice(true);
-            } else if (data.code === "RATE_LIMITED") {
-              setErrorMsg(
-                locale === "ar"
-                  ? "في تسجيلات كتير دلوقتي — جرّب كمان شوية، أو امسح الكود اللي على شاشة الكاشير."
-                  : "Too many sign-ups right now — try again in a few minutes, or scan the code on the counter screen.",
-              );
-            } else {
-              setErrorMsg(t.join.invalidPhone);
-            }
-            setSubmitting(false);
-            return;
-          }
-          const qrToken = String(data.qrToken ?? data.qr_token ?? "");
-          if (!qrToken) {
-            setErrorMsg(t.join.invalidPhone);
-            setSubmitting(false);
-            return;
-          }
-          saveCardToken(business.slug, qrToken);
-          router.replace(cardPath(business.slug, qrToken));
-          return;
-        } catch {
-          setErrorMsg(t.join.invalidPhone);
-          setSubmitting(false);
-          return;
-        }
+      setSubmitting(true);
+      const res = await joinShop(business.slug, normalized, fullName.trim().slice(0, 60) || null, claimToken);
+      if (res.ok && res.data.qrToken) {
+        openCard(res.data.qrToken);
+        return;
       }
+      const code = res.ok ? "FAILED" : res.code;
+      if (code === "EXISTING_NEEDS_RECOVERY") {
+        if (claimToken && !res.ok && res.data?.canAskCashier) await askCashier(normalized, claimToken);
+        else setRecoveryNotice(t.join.existingNumberNotice);
+      } else if (code === "SHOP_NOT_ACTIVE" || code === "GIFT_NOT_SET") {
+        setClosed(true);
+      } else {
+        setErrorMsg(joinError(code));
+      }
+      setSubmitting(false);
+      return;
     }
 
     const result = state.enrollCustomerDemo({
@@ -128,7 +144,7 @@ export function EnrollmentView({
       if (result.code === "INVALID_PHONE") {
         setErrorMsg(t.join.invalidPhone);
       } else {
-        setRecoveryNotice(true);
+        setRecoveryNotice(t.join.existingNumberNotice);
       }
       return;
     }
@@ -175,103 +191,126 @@ export function EnrollmentView({
           </div>
         </div>
 
-        {/* Soft Pastel Reward Highlight Pill */}
-        <div
-          style={{
-            backgroundColor: "var(--tile-sky)",
-            color: "var(--ink)",
-          }}
-          className="mt-6 rounded-2xl px-4 py-3.5 text-center text-base font-bold"
-        >
-          {rewardPromise}
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label
-              htmlFor={`phone-${business.id}`}
-              className="mb-2 block text-sm font-bold text-[var(--ink)]"
+        {ask ? (
+          <RecoveryWait
+            request={ask}
+            locale={locale}
+            onCard={(token) => {
+              rememberAsk(business.slug, null);
+              openCard(token);
+            }}
+            onEnd={endAsk}
+          />
+        ) : closed ? (
+          <div role="status" data-testid="join-closed" className="mt-8 flex flex-col items-center text-center">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--ink)]">
+              <Store className="h-9 w-9" />
+            </span>
+            <p className="mt-5 text-xl font-extrabold leading-relaxed text-[var(--ink)]">
+              {locale === "ar" ? "المحل ده مش بيستقبل كروت جديدة دلوقتي" : "This shop isn't taking new cards right now"}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Soft Pastel Reward Highlight Pill */}
+            <div
+              style={{
+                backgroundColor: "var(--tile-sky)",
+                color: "var(--ink)",
+              }}
+              className="mt-6 rounded-2xl px-4 py-3.5 text-center text-base font-bold"
             >
-              {t.join.phoneLabel}
-            </label>
-            <div className="flex items-stretch gap-2" dir="ltr">
-              <span
-                style={{
-                  backgroundColor: "var(--bg-subtle)",
-                  color: "var(--ink-secondary)",
-                }}
-                className="tnum flex h-14 items-center rounded-[14px] px-4 text-base font-bold"
-              >
-                +20
-              </span>
-              <input
-                id={`phone-${business.id}`}
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="field-input tnum h-14 w-full px-4 text-base font-medium"
-              />
+              {rewardPromise}
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor={`name-${business.id}`}
-              className="mb-2 block text-sm font-bold text-[var(--ink)]"
-            >
-              {t.join.nameLabel}
-            </label>
-            <input
-              id={`name-${business.id}`}
-              type="text"
-              autoComplete="name"
-              maxLength={60}
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="field-input h-14 w-full px-4 text-base font-medium"
-            />
-          </div>
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <div>
+                <label
+                  htmlFor={`phone-${business.id}`}
+                  className="mb-2 block text-sm font-bold text-[var(--ink)]"
+                >
+                  {t.join.phoneLabel}
+                </label>
+                <div className="flex items-stretch gap-2" dir="ltr">
+                  <span
+                    style={{
+                      backgroundColor: "var(--bg-subtle)",
+                      color: "var(--ink-secondary)",
+                    }}
+                    className="tnum flex h-14 items-center rounded-[14px] px-4 text-base font-bold"
+                  >
+                    +20
+                  </span>
+                  <input
+                    id={`phone-${business.id}`}
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="field-input tnum h-14 w-full px-4 text-base font-medium"
+                  />
+                </div>
+              </div>
 
-          {errorMsg && (
-            <p
-              role="alert"
-              style={{
-                backgroundColor: "var(--danger-soft)",
-                color: "var(--danger)",
-              }}
-              className="rounded-2xl px-4 py-3 text-sm font-semibold"
-            >
-              {errorMsg}
+              <div>
+                <label
+                  htmlFor={`name-${business.id}`}
+                  className="mb-2 block text-sm font-bold text-[var(--ink)]"
+                >
+                  {t.join.nameLabel}
+                </label>
+                <input
+                  id={`name-${business.id}`}
+                  type="text"
+                  autoComplete="name"
+                  maxLength={60}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="field-input h-14 w-full px-4 text-base font-medium"
+                />
+              </div>
+
+              {errorMsg && (
+                <p
+                  role="alert"
+                  style={{
+                    backgroundColor: "var(--danger-soft)",
+                    color: "var(--danger)",
+                  }}
+                  className="rounded-2xl px-4 py-3 text-sm font-semibold"
+                >
+                  {errorMsg}
+                </p>
+              )}
+
+              {recoveryNotice && (
+                <p
+                  role="status"
+                  style={{
+                    backgroundColor: "var(--warning-soft)",
+                    color: "var(--warning)",
+                  }}
+                  className="rounded-2xl px-4 py-3 text-sm font-semibold leading-relaxed"
+                >
+                  {recoveryNotice}
+                </p>
+              )}
+
+              <button type="submit" disabled={submitting} className="btn-primary mt-2 h-14 w-full text-base">
+                <span>{t.join.cta}</span>
+                <ArrowRight className="h-5 w-5 rtl:rotate-180" />
+              </button>
+            </form>
+
+            <p style={{ color: "var(--ink-muted)" }} className="mt-5 text-center text-sm font-medium">
+              {t.join.instantNote}
             </p>
-          )}
-
-          {recoveryNotice && (
-            <p
-              role="status"
-              style={{
-                backgroundColor: "var(--warning-soft)",
-                color: "var(--warning)",
-              }}
-              className="rounded-2xl px-4 py-3 text-sm font-semibold leading-relaxed"
-            >
-              {t.join.existingNumberNotice}
-            </p>
-          )}
-
-          <button type="submit" disabled={submitting} className="btn-primary mt-2 h-14 w-full text-base">
-            <span>{t.join.cta}</span>
-            <ArrowRight className="h-5 w-5 rtl:rotate-180" />
-          </button>
-        </form>
-
-        <p style={{ color: "var(--ink-muted)" }} className="mt-5 text-center text-sm font-medium">
-          {t.join.instantNote}
-        </p>
+          </>
+        )}
       </motion.div>
 
-      {serviceMode && (business.gifts?.length ?? 0) > 0 && (
+      {!closed && !ask && serviceMode && (business.gifts?.length ?? 0) > 0 && (
         <section
           data-testid="join-gifts"
           style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "24px", boxShadow: "var(--shadow-sheet)" }}
@@ -282,7 +321,7 @@ export function EnrollmentView({
         </section>
       )}
 
-      {showMenu && (
+      {!closed && !ask && showMenu && (
         <section
           data-testid="join-menu"
           style={{ backgroundColor: "var(--bg-sheet)", borderRadius: "24px", boxShadow: "var(--shadow-sheet)" }}

@@ -160,6 +160,11 @@ export function liveCodeStatus(token: string) {
   return timed("owner_get_stamp_token_status", { p_token: token });
 }
 
+/** Yes or no to a customer who asks for their old card on a new phone. A yes also gives the stamp they scanned for. */
+export function answerRecovery(requestId: string, approve: boolean) {
+  return callRpc<{ approved: boolean; stamped?: boolean }>("owner_answer_recovery", { p_request_id: requestId, p_approve: approve });
+}
+
 /** The old password is checked first, so an unlocked phone can't be used to change it. */
 export async function changeMyPassword(oldPassword: string, newPassword: string): Promise<"OK" | "WRONG" | "SAME" | "NETWORK"> {
   const sb = getBrowserSupabase();
